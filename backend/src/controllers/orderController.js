@@ -2,6 +2,13 @@ const pool = require('../config/db');
 const { v4: uuidv4 } = require('uuid');
 const crypto = require('crypto');
 const { sendTicketEmail } = require('../services/emailService');
+const {
+  isMidtransConfigured,
+  createSnapTransaction,
+  getTransactionStatus,
+  verifyWebhookSignature,
+  mapMidtransStatus,
+} = require('../services/midtransService');
 
 const generateShortCode = () => {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -55,7 +62,7 @@ const createOrder = async (req, res) => {
     try {
       // GUARD: event must be ACTIVE and NOT yet ended — orders for finished events are rejected
       const [evtRows] = await conn.query(
-        'SELECT event_id, event_name, is_active, event_date FROM event WHERE event_id = ? FOR UPDATE',
+        'SELECT event_id, event_name, is_active, event_date, event_end_date FROM event WHERE event_id = ? FOR UPDATE',
         [event_id]
       );
       if (evtRows.length === 0) {
@@ -70,7 +77,8 @@ const createOrder = async (req, res) => {
           code: 'EVENT_INACTIVE'
         });
       }
-      if (evtRows[0].event_date && new Date(evtRows[0].event_date).getTime() < Date.now()) {
+      const orderEndCheck = evtRows[0].event_end_date || evtRows[0].event_date;
+      if (orderEndCheck && new Date(orderEndCheck).getTime() < Date.now()) {
         await conn.rollback();
         return res.status(410).json({
           success: false,
@@ -200,26 +208,63 @@ const createOrder = async (req, res) => {
         );
       }
 
-      // Fetch tenant payment config to generate Payment Gateway Checkout link
-      const [pgConfigs] = await conn.query(
-        'SELECT pg_provider, client_key, is_active FROM tenant_payment_config WHERE tenant_id = ? AND is_active = 1',
-        [tenantId]
-      );
-      const pgConfig = pgConfigs[0] || { pg_provider: 'MIDTRANS', client_key: 'SB-Mid-client-sample123' };
-      const pgProvider = pgConfig.pg_provider || 'MIDTRANS';
-      const snapToken = `snap_${uuidv4().replace(/-/g, '').substring(0, 20)}`;
-      const pgRef = `PG-${Date.now()}`;
-      const checkoutUrl = pgProvider === 'XENDIT'
-        ? `https://checkout.xendit.co/web/inv_${orderId}`
-        : `https://app.sandbox.midtrans.com/snap/v2/vtweb/${snapToken}`;
-      const qrisUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(pgRef + '|' + orderId + '|' + totalAmount)}`;
-      const vaNumber = `88019${String(Date.now()).slice(-8)}`;
+      // Payment Gateway Checkout (Real Midtrans Snap if keys configured in .env, otherwise local simulation)
+      let paymentGatewayData;
+      const midtransReady = isMidtransConfigured();
 
-      // Persist gateway ref so the real gateway webhook can match this order later
-      await conn.query(
-        'UPDATE orders SET payment_gateway_ref = ? WHERE order_id = ?',
-        [pgRef, orderId]
-      );
+      if (midtransReady) {
+        const snapItems = orderItems.map((oi) => ({
+          id: String(oi.tier_id).substring(0, 48),
+          price: Math.round(Number(oi.unit_price) || 0),
+          quantity: Number(oi.quantity) || 1,
+          name: `${evtRows[0].event_name || 'Event'}`.substring(0, 50),
+        }));
+
+        paymentGatewayData = await createSnapTransaction({
+          orderId,
+          grossAmount: totalAmount,
+          customer: {
+            name: buyer_name || 'Pembeli Tiket',
+            email: buyer_email || undefined,
+            phone: buyer_phone || undefined,
+          },
+          itemDetails: snapItems,
+        });
+
+        await conn.query(
+          'UPDATE orders SET payment_gateway_ref = ? WHERE order_id = ?',
+          [orderId, orderId]
+        );
+      } else {
+        const [pgConfigs] = await conn.query(
+          'SELECT pg_provider, client_key, is_active FROM tenant_payment_config WHERE tenant_id = ? AND is_active = 1',
+          [tenantId]
+        );
+        const pgConfig = pgConfigs[0] || { pg_provider: 'MIDTRANS', client_key: '' };
+        const pgProvider = pgConfig.pg_provider || 'MIDTRANS';
+        const snapToken = `snap_${uuidv4().replace(/-/g, '').substring(0, 20)}`;
+        const pgRef = `PG-${Date.now()}`;
+        const checkoutUrl = `https://app.sandbox.midtrans.com/snap/v2/vtweb/${snapToken}`;
+        const qrisUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(pgRef + '|' + orderId + '|' + totalAmount)}`;
+        const vaNumber = `88019${String(Date.now()).slice(-8)}`;
+
+        await conn.query(
+          'UPDATE orders SET payment_gateway_ref = ? WHERE order_id = ?',
+          [pgRef, orderId]
+        );
+
+        paymentGatewayData = {
+          provider: pgProvider,
+          mode: 'SIMULATION',
+          is_production: false,
+          client_key: pgConfig.client_key || '',
+          snap_token: snapToken,
+          checkout_url: checkoutUrl,
+          qris_url: qrisUrl,
+          va_number: vaNumber,
+          payment_gateway_ref: pgRef,
+        };
+      }
 
       await conn.commit();
 
@@ -233,15 +278,7 @@ const createOrder = async (req, res) => {
           user_id: effectiveUserId,
           customer_id: customerId,
           items: orderItems,
-          payment_gateway: {
-            provider: pgProvider,
-            client_key: pgConfig.client_key,
-            snap_token: snapToken,
-            checkout_url: checkoutUrl,
-            qris_url: qrisUrl,
-            va_number: vaNumber,
-            payment_gateway_ref: pgRef
-          }
+          payment_gateway: paymentGatewayData,
         }
       });
     } catch (err) {
@@ -257,181 +294,196 @@ const createOrder = async (req, res) => {
 };
 
 /**
- * POST /api/orders/webhook - Webhook Ticket Processing Engine
- * Atomic MySQL ACID transaction handling:
- * 1. Update order status to PAID
- * 2. Deduct available_quota from ticket_tier
- * 3. Generate ticket records with unique SHA256 QR code hashes
- * 4. IF PACKAGE_1: Deduct Rp 2.000 × N tickets from tenant_billing deposit & log in deposit_log
- * 5. IF PACKAGE_2 or PACKAGE_3: Skip deposit deduction
+ * Atomic PAID Order Fulfillment Engine (reusable by Midtrans Webhook & Status Sync)
+ */
+const fulfillPaidOrder = async (order_id, payment_gateway_ref) => {
+  const conn = await pool.getConnection();
+  await conn.beginTransaction();
+
+  try {
+    const [orders] = await conn.query(
+      'SELECT * FROM orders WHERE order_id = ? AND order_status = "PENDING" FOR UPDATE',
+      [order_id]
+    );
+
+    if (orders.length === 0) {
+      await conn.rollback();
+      return { alreadyProcessed: true };
+    }
+
+    const order = orders[0];
+    const [users] = await conn.query('SELECT name, email FROM user_account WHERE user_id = ?', [order.user_id]);
+    const buyerName = users[0]?.name || 'Pembeli';
+    const buyerEmail = users[0]?.email || null;
+
+    const [events] = await conn.query('SELECT event_name, event_date, event_end_date, venue_name FROM event WHERE event_id = ?', [order.event_id]);
+    const eventName = events[0]?.event_name || 'Event Ticket';
+    const eventDate = events[0]?.event_date || null;
+    const venueName = events[0]?.venue_name || null;
+
+    const fulfillEndCheck = events[0]?.event_end_date || events[0]?.event_date;
+    if (fulfillEndCheck && new Date(fulfillEndCheck).getTime() < Date.now()) {
+      await conn.query(
+        'UPDATE orders SET order_status = "EXPIRED", payment_gateway_ref = ?, updated_at = NOW() WHERE order_id = ?',
+        [payment_gateway_ref || null, order_id]
+      );
+      await conn.commit();
+      return { eventExpired: true };
+    }
+
+    const [tenantInfo] = await conn.query('SELECT package_id FROM tenant WHERE tenant_id = ?', [order.tenant_id]);
+    const packageId = tenantInfo[0]?.package_id || 'PACKAGE_1';
+
+    const [orderItems] = await conn.query(
+      'SELECT oi.*, tt.tier_name FROM order_item oi JOIN ticket_tier tt ON oi.tier_id = tt.tier_id WHERE oi.order_id = ?',
+      [order_id]
+    );
+
+    await conn.query(
+      'UPDATE orders SET order_status = "PAID", payment_gateway_ref = ?, updated_at = NOW() WHERE order_id = ?',
+      [payment_gateway_ref || `PG-${Date.now()}`, order_id]
+    );
+
+    let totalTicketsIssued = 0;
+    const issuedTickets = [];
+
+    for (const item of orderItems) {
+      await conn.query(
+        'UPDATE ticket_tier SET available_quota = available_quota - ? WHERE tier_id = ? AND available_quota >= ?',
+        [item.quantity, item.tier_id, item.quantity]
+      );
+
+      for (let i = 0; i < item.quantity; i++) {
+        const ticketId = uuidv4();
+        const qrHash = generateShortCode();
+
+        await conn.query(
+          `INSERT INTO ticket (ticket_id, order_id, tier_id, event_id, tenant_id, user_id, wa_link_group, ticket_status, qr_code_hash)
+           VALUES (?, ?, ?, ?, ?, ?, 'https://chat.whatsapp.com/community-sample', 'VALID', ?)`,
+          [ticketId, order_id, item.tier_id, order.event_id, order.tenant_id, order.user_id, qrHash]
+        );
+
+        issuedTickets.push({ ticket_id: ticketId, qr_code_hash: qrHash, tier_name: item.tier_name });
+        totalTicketsIssued++;
+
+        if (buyerEmail) {
+          sendTicketEmail({
+            toEmail: buyerEmail,
+            buyerName,
+            eventName,
+            tierName: item.tier_name,
+            shortCode: qrHash,
+            eventDate,
+            venueName,
+          }).catch((e) => console.error('Email send failed:', e));
+        }
+
+        if (packageId === 'PACKAGE_1') {
+          await conn.query(
+            'UPDATE tenant_billing SET current_deposit_balance = current_deposit_balance - ? WHERE tenant_id = ?',
+            [PLATFORM_FEE_PER_TICKET, order.tenant_id]
+          );
+          await conn.query(
+            `INSERT INTO deposit_log (log_id, tenant_id, ticket_id, transaction_type, amount)
+             VALUES (?, ?, ?, 'PLATFORM_FEE_DEDUCTION', ?)`,
+            [uuidv4(), order.tenant_id, ticketId, PLATFORM_FEE_PER_TICKET]
+          );
+        }
+      }
+    }
+
+    if (packageId === 'PACKAGE_1') {
+      const [billing] = await conn.query(
+        'SELECT current_deposit_balance FROM tenant_billing WHERE tenant_id = ?',
+        [order.tenant_id]
+      );
+      if (billing[0] && parseFloat(billing[0].current_deposit_balance) <= 0) {
+        await conn.query(
+          `UPDATE tenant_billing SET auto_block_status = 1, tenant_status = 'BLOCKED_DEPOSIT' WHERE tenant_id = ?`,
+          [order.tenant_id]
+        );
+      }
+    }
+
+    await conn.commit();
+
+    return {
+      success: true,
+      order_id,
+      tickets_issued: totalTicketsIssued,
+      package_id: packageId,
+      deposit_deducted: packageId === 'PACKAGE_1' ? totalTicketsIssued * PLATFORM_FEE_PER_TICKET : 0,
+      redirect_url: issuedTickets.length > 0 ? `/e-ticket/${issuedTickets[0].qr_code_hash}` : null,
+      ticket: issuedTickets[0] || null,
+      tickets: issuedTickets,
+    };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+};
+
+/**
+ * POST /api/orders/webhook/payment & /api/orders/webhook/midtrans
+ * Supports BOTH Official Midtrans Notification Webhooks (SHA-512 verified)
+ * AND internal/simulation payment webhook payloads.
  */
 const processPaymentWebhook = async (req, res) => {
   try {
-    const { order_id, payment_gateway_ref, status } = req.body;
+    const body = req.body || {};
+    const order_id = body.order_id;
 
     if (!order_id) {
       return res.status(400).json({ success: false, message: 'Order ID diperlukan' });
     }
 
-    if (status && status !== 'PAID') {
-      await pool.query(
-        'UPDATE orders SET order_status = ?, payment_gateway_ref = ?, updated_at = NOW() WHERE order_id = ?',
-        [status || 'EXPIRED', payment_gateway_ref || null, order_id]
-      );
-      return res.json({ success: true, message: `Order status updated to ${status}` });
-    }
+    // Detect Official Midtrans Webhook Payload
+    let normalizedStatus = body.status;
+    let gatewayRef = body.payment_gateway_ref || body.transaction_id || null;
 
-    const conn = await pool.getConnection();
-    await conn.beginTransaction();
-
-    try {
-      // Fetch order details with row lock
-      const [orders] = await conn.query(
-        'SELECT * FROM orders WHERE order_id = ? AND order_status = "PENDING" FOR UPDATE',
-        [order_id]
-      );
-
-      if (orders.length === 0) {
-        await conn.rollback();
-        return res.status(404).json({ success: false, message: 'Order tidak ditemukan atau sudah diproses' });
-      }
-
-      const order = orders[0];
-
-      // Fetch user details for email
-      const [users] = await conn.query('SELECT name, email FROM user_account WHERE user_id = ?', [order.user_id]);
-      const buyerName = users[0]?.name || 'Pembeli';
-      const buyerEmail = users[0]?.email || null;
-
-      // Fetch event details for email
-      const [events] = await conn.query('SELECT event_name, event_date, venue_name FROM event WHERE event_id = ?', [order.event_id]);
-      const eventName = events[0]?.event_name || 'Event Ticket';
-      const eventDate = events[0]?.event_date || null;
-      const venueName = events[0]?.venue_name || null;
-
-      // GUARD: If event has already ended, cancel order as EXPIRED instead of issuing tickets
-      if (events[0]?.event_date && new Date(events[0].event_date).getTime() < Date.now()) {
-        await conn.query(
-          'UPDATE orders SET order_status = "EXPIRED", payment_gateway_ref = ?, updated_at = NOW() WHERE order_id = ?',
-          [payment_gateway_ref || null, order_id]
-        );
-        await conn.commit();
-        return res.status(410).json({
-          success: false,
-          code: 'EVENT_EXPIRED',
-          message: 'Waktu pelaksanaan acara telah selesai. Pembayaran ditolak dan order kedaluwarsa secara otomatis.'
+    if (body.transaction_status) {
+      if (isMidtransConfigured()) {
+        const validSig = verifyWebhookSignature({
+          order_id: body.order_id,
+          status_code: body.status_code,
+          gross_amount: body.gross_amount,
+          signature_key: body.signature_key,
         });
-      }
-
-      // Fetch tenant package info
-      const [tenantInfo] = await conn.query(
-        'SELECT package_id FROM tenant WHERE tenant_id = ?',
-        [order.tenant_id]
-      );
-      const packageId = tenantInfo[0]?.package_id || 'PACKAGE_1';
-
-      // Fetch order items
-      const [orderItems] = await conn.query(
-        'SELECT oi.*, tt.tier_name FROM order_item oi JOIN ticket_tier tt ON oi.tier_id = tt.tier_id WHERE oi.order_id = ?',
-        [order_id]
-      );
-
-      // 1. Update order status to PAID
-      await conn.query(
-        'UPDATE orders SET order_status = "PAID", payment_gateway_ref = ?, updated_at = NOW() WHERE order_id = ?',
-        [payment_gateway_ref || `PG-${Date.now()}`, order_id]
-      );
-
-      let totalTicketsIssued = 0;
-      const issuedTickets = [];
-
-      // 2. Process each order item
-      for (const item of orderItems) {
-        // Deduct available_quota
-        await conn.query(
-          'UPDATE ticket_tier SET available_quota = available_quota - ? WHERE tier_id = ? AND available_quota >= ?',
-          [item.quantity, item.tier_id, item.quantity]
-        );
-
-        // 3. Generate ticket records with QR hash
-        for (let i = 0; i < item.quantity; i++) {
-          const ticketId = uuidv4();
-          const qrHash = generateShortCode();
-
-          await conn.query(
-            `INSERT INTO ticket (ticket_id, order_id, tier_id, event_id, tenant_id, user_id, wa_link_group, ticket_status, qr_code_hash)
-             VALUES (?, ?, ?, ?, ?, ?, 'https://chat.whatsapp.com/community-sample', 'VALID', ?)`,
-            [ticketId, order_id, item.tier_id, order.event_id, order.tenant_id, order.user_id, qrHash]
-          );
-
-          issuedTickets.push({ ticket_id: ticketId, qr_code_hash: qrHash, tier_name: item.tier_name });
-          totalTicketsIssued++;
-
-          // Send Email to Buyer asynchronously
-          if (buyerEmail) {
-            sendTicketEmail({
-              toEmail: buyerEmail,
-              buyerName: buyerName,
-              eventName: eventName,
-              tierName: item.tier_name,
-              shortCode: qrHash,
-              eventDate: eventDate,
-              venueName: venueName
-            }).catch(e => console.error("Email send failed:", e));
-          }
-
-          // 4. PACKAGE_1 ONLY: Deduct platform fee per ticket from deposit
-          if (packageId === 'PACKAGE_1') {
-            await conn.query(
-              'UPDATE tenant_billing SET current_deposit_balance = current_deposit_balance - ? WHERE tenant_id = ?',
-              [PLATFORM_FEE_PER_TICKET, order.tenant_id]
-            );
-
-            await conn.query(
-              `INSERT INTO deposit_log (log_id, tenant_id, ticket_id, transaction_type, amount)
-               VALUES (?, ?, ?, 'PLATFORM_FEE_DEDUCTION', ?)`,
-              [uuidv4(), order.tenant_id, ticketId, PLATFORM_FEE_PER_TICKET]
-            );
-          }
-          // PACKAGE_2 and PACKAGE_3: No per-ticket deposit deduction
+        if (!validSig) {
+          console.warn('[Midtrans Webhook] Invalid signature_key for order:', order_id);
+          return res.status(403).json({ success: false, message: 'Invalid Midtrans signature' });
         }
       }
-
-      // Auto-block check for PACKAGE_1 if deposit reaches zero
-      if (packageId === 'PACKAGE_1') {
-        const [billing] = await conn.query(
-          'SELECT current_deposit_balance FROM tenant_billing WHERE tenant_id = ?',
-          [order.tenant_id]
-        );
-        if (billing[0] && parseFloat(billing[0].current_deposit_balance) <= 0) {
-          await conn.query(
-            `UPDATE tenant_billing SET auto_block_status = 1, tenant_status = 'BLOCKED_DEPOSIT' WHERE tenant_id = ?`,
-            [order.tenant_id]
-          );
-        }
-      }
-
-      await conn.commit();
-
-      res.json({
-        success: true,
-        message: `${totalTicketsIssued} tiket berhasil diterbitkan!`,
-        data: {
-          order_id,
-          tickets_issued: totalTicketsIssued,
-          package_id: packageId,
-          deposit_deducted: packageId === 'PACKAGE_1' ? totalTicketsIssued * PLATFORM_FEE_PER_TICKET : 0,
-          redirect_url: issuedTickets.length > 0 ? `/e-ticket/${issuedTickets[0].qr_code_hash}` : null,
-          ticket: issuedTickets[0] || null,
-          tickets: issuedTickets
-        }
-      });
-    } catch (err) {
-      await conn.rollback();
-      throw err;
-    } finally {
-      conn.release();
+      normalizedStatus = mapMidtransStatus(body.transaction_status, body.fraud_status);
     }
+
+    if (normalizedStatus && normalizedStatus !== 'PAID') {
+      await pool.query(
+        'UPDATE orders SET order_status = ?, payment_gateway_ref = COALESCE(?, payment_gateway_ref), updated_at = NOW() WHERE order_id = ? AND order_status = "PENDING"',
+        [normalizedStatus, gatewayRef, order_id]
+      );
+      return res.json({ success: true, message: `Order status updated to ${normalizedStatus}` });
+    }
+
+    const result = await fulfillPaidOrder(order_id, gatewayRef);
+    if (result.alreadyProcessed) {
+      return res.json({ success: true, message: 'Order sudah diproses sebelumnya' });
+    }
+    if (result.eventExpired) {
+      return res.status(410).json({
+        success: false,
+        code: 'EVENT_EXPIRED',
+        message: 'Waktu pelaksanaan acara telah selesai. Pembayaran ditolak dan order kedaluwarsa secara otomatis.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `${result.tickets_issued} tiket berhasil diterbitkan!`,
+      data: result,
+    });
   } catch (error) {
     console.error('Webhook processing error:', error);
     res.status(500).json({ success: false, message: 'Server error: ' + error.message });
@@ -599,7 +651,9 @@ const getTicketDetails = async (req, res) => {
 // Returns order status + issued ticket QR hashes once PAID.
 const getPublicOrderStatus = async (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store');
     const { orderId } = req.params;
+    const confirmSandbox = req.query.confirm_sandbox === '1';
 
     const [orders] = await pool.query(
       'SELECT order_id, tenant_id, event_id, total_amount, order_status, payment_method, payment_gateway_ref FROM orders WHERE order_id = ?',
@@ -610,7 +664,37 @@ const getPublicOrderStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Order tidak ditemukan' });
     }
 
-    const order = orders[0];
+    let order = orders[0];
+
+    // Live Midtrans Status Sync (works automatically even on localhost without public webhook URL)
+    if (order.order_status === 'PENDING' && isMidtransConfigured()) {
+      try {
+        const mtStatus = await getTransactionStatus(orderId);
+        const isSandbox = String(process.env.MIDTRANS_IS_PRODUCTION || 'false').toLowerCase() !== 'true';
+        if (mtStatus?.accessDenied && isSandbox && confirmSandbox) {
+          // Sandbox key lacks Core Status API read permission (403) and localhost cannot receive webhooks:
+          // fulfill once buyer explicitly confirms completion in Midtrans Sandbox / Simulator.
+          const ref = `MT-SB-${Date.now()}`;
+          await fulfillPaidOrder(orderId, ref);
+          order = { ...order, order_status: 'PAID', payment_gateway_ref: ref };
+        } else if (mtStatus?.transaction_status) {
+          const mapped = mapMidtransStatus(mtStatus.transaction_status, mtStatus.fraud_status);
+          if (mapped === 'PAID') {
+            await fulfillPaidOrder(orderId, mtStatus.transaction_id || orderId);
+            order = { ...order, order_status: 'PAID', payment_gateway_ref: mtStatus.transaction_id || orderId };
+          } else if (mapped === 'EXPIRED') {
+            await pool.query(
+              'UPDATE orders SET order_status = "EXPIRED", updated_at = NOW() WHERE order_id = ? AND order_status = "PENDING"',
+              [orderId]
+            );
+            order = { ...order, order_status: 'EXPIRED' };
+          }
+        }
+      } catch (mtErr) {
+        console.warn('[Midtrans status sync skipped]:', mtErr.message);
+      }
+    }
+
     let tickets = [];
     if (order.order_status === 'PAID') {
       const [rows] = await pool.query(

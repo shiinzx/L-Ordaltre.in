@@ -32,7 +32,8 @@ const onboardTenant = async (req, res) => {
       email,
       whatsapp_number,
       package_id,
-      rental_duration, // duration in months or days
+      rental_days,     // exact days chosen on calendar
+      rental_duration, // legacy duration in months or days
       rental_start_date,
       rental_end_date,
       initial_deposit
@@ -67,15 +68,23 @@ const onboardTenant = async (req, res) => {
     }
 
     // Calculate rental days & price
+    // Priority: exact rental_days -> start/end date diff -> legacy rental_duration -> default 30
     let rentalDays = 30;
-    if (rental_duration) {
-      // If provided in months (e.g. 1, 3, 6, 12) or days
-      const durationNum = parseInt(rental_duration);
-      rentalDays = durationNum <= 12 ? durationNum * 30 : durationNum;
+    if (rental_days !== undefined && rental_days !== null && parseInt(rental_days, 10) > 0) {
+      rentalDays = Math.max(1, parseInt(rental_days, 10));
     } else if (rental_start_date && rental_end_date) {
       const start = new Date(rental_start_date);
       const end = new Date(rental_end_date);
-      rentalDays = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)));
+      const diffDays = Math.round((end - start) / (1000 * 60 * 60 * 24));
+      if (!Number.isNaN(diffDays) && diffDays >= 1) {
+        rentalDays = diffDays;
+      }
+    } else if (rental_duration) {
+      // Legacy fallback: months (1..12) or days (>12)
+      const durationNum = parseInt(rental_duration, 10);
+      if (!Number.isNaN(durationNum) && durationNum > 0) {
+        rentalDays = durationNum <= 12 ? durationNum * 30 : durationNum;
+      }
     }
 
     const rentalMonths = Math.max(1, Math.ceil(rentalDays / 30));

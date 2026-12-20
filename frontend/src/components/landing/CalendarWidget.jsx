@@ -1,12 +1,12 @@
 import { useState, useMemo } from 'react';
-import { FiChevronLeft, FiChevronRight, FiCalendar, FiClock, FiArrowRight, FiCheck } from 'react-icons/fi';
+import { FiChevronLeft, FiChevronRight, FiCalendar, FiClock, FiArrowRight, FiArrowUpRight } from 'react-icons/fi';
 import './CalendarWidget.css';
 
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const PRICE_PER_DAY = 50000;
 
-export default function CalendarWidget() {
+export default function CalendarWidget({ compact = false, onContinue }) {
   const today = new Date();
   const [currentMonth, setCurrentMonth] = useState(today.getMonth());
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
@@ -63,16 +63,29 @@ export default function CalendarWidget() {
   const formatCurrency = (num) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num);
 
   return (
-    <div className="cw-container glass-card-strong">
+    <div className={`cw-container glass-card-strong ${compact ? 'cw-compact' : ''}`}>
       <div className="cw-ambient-glow" />
 
       {/* Header */}
       <div className="cw-header">
-        <div className="cw-badge">
-          <FiCalendar size={16} />
-          <span>Kalkulator Rental</span>
+        <div>
+          <div className="cw-badge">
+            <FiCalendar size={13} />
+            <span>Kalkulator Rental</span>
+          </div>
+          <h3 className="cw-title">Tentukan Durasi Sewa</h3>
         </div>
-        <h3 className="cw-title">Tentukan Durasi Sewa</h3>
+        {compact && (
+          <button
+            type="button"
+            className="cw-corner-arrow"
+            onClick={() => onContinue?.()}
+            aria-label="Lihat Paket & Harga"
+            title="Lihat Paket & Harga"
+          >
+            <FiArrowUpRight size={17} />
+          </button>
+        )}
       </div>
 
       {/* Month Navigation */}
@@ -132,8 +145,13 @@ export default function CalendarWidget() {
           </div>
         )}
 
-        <button className="btn-primary cw-submit-btn" disabled={!startDate || !endDate}>
-          {startDate && endDate ? <>Lanjutkan Booking <FiArrowRight size={16} /></> : 'Pilih Tanggal Mulai & Selesai'}
+        <button
+          type="button"
+          className="btn-primary cw-submit-btn"
+          disabled={!startDate || !endDate}
+          onClick={() => onContinue?.()}
+        >
+          {startDate && endDate ? <>Lanjutkan Booking <FiArrowRight size={15} /></> : 'Pilih Tanggal Mulai & Selesai'}
         </button>
       </div>
     </div>

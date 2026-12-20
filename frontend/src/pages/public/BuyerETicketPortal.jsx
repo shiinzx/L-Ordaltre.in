@@ -3,16 +3,18 @@ import { useParams, Link } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   FiCalendar, FiMapPin, FiClock, FiCheckCircle, FiShield,
-  FiArrowRight, FiTag, FiAlertCircle, FiShare2, FiDownload,
-  FiCopy, FiCheck, FiExternalLink, FiDollarSign, FiX, FiNavigation,
-  FiPrinter, FiMail, FiSend, FiAlertTriangle
+  FiTag, FiAlertCircle, FiDownload,
+  FiCopy, FiCheck, FiExternalLink, FiX, FiNavigation,
+  FiPrinter, FiMail, FiSend, FiUser, FiSun, FiMoon
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
+import { useTheme } from '../../context/ThemeContext';
 import api from '../../services/api';
 import './BuyerETicketPortal.css';
 
 export default function BuyerETicketPortal() {
   const { qrCodeHash } = useParams();
+  const { theme, toggleTheme } = useTheme();
 
   const [ticket, setTicket] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -221,26 +223,59 @@ export default function BuyerETicketPortal() {
   const isEligibleForRefund = !isUsed && refundInfo.is_eligible && ticket.ticket_status === 'VALID' && !ticket.refund_status;
   const calculatedRefundAmount = refundInfo.calculated_refund_amount || (parseFloat(ticket.unit_price || ticket.ticket_price) * 0.9);
 
-  const venueCoords = ticket.venue_coordinates || '-6.2088,106.8456';
-  const cleanCoords = String(venueCoords).replace(/\s+/g, '');
-  const [lat, lng] = cleanCoords.split(',');
+  // Strict conditional links: ONLY show if the EO actually provided them!
+  const gojekUrl = (ticket.gojek_url || '').trim() || null;
+  const grabUrl = (ticket.grab_url || '').trim() || null;
+  const waGroupUrl = (ticket.whatsapp_group_url || ticket.wa_link_group || '').trim() || null;
+  const googleMapsUrl = (ticket.maps_url || '').trim()
+    ? ticket.maps_url.trim()
+    : (ticket.venue_coordinates || '').trim()
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ticket.venue_coordinates.trim())}`
+    : null;
+  const hasQuickLinks = Boolean(waGroupUrl || googleMapsUrl || gojekUrl || grabUrl);
 
-  const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ticket.venue_coordinates || ticket.venue_name || 'Jakarta')}`;
-  const gojekUrl = `https://gojek.link/goride?destination_lat=${lat || ''}&destination_lng=${lng || ''}`;
-  const grabUrl = `https://grab.onelink.me/2695613898?pid=web&c=eticket&is_retargeting=true&dropoff_lat=${lat || ''}&dropoff_lng=${lng || ''}`;
-  const waGroupUrl = ticket.wa_link_group || 'https://chat.whatsapp.com/community-sample';
+  const formattedEventSchedule = (() => {
+    if (!ticket.event_date) return 'Sesuai Jadwal';
+    const startDate = new Date(ticket.event_date);
+    const startDay = startDate.toLocaleDateString('id-ID', {
+      weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
+    });
+    const startTime = startDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    if (ticket.event_end_date) {
+      const endDate = new Date(ticket.event_end_date);
+      const endTime = endDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      if (startDate.toDateString() === endDate.toDateString()) {
+        return `${startDay} · ${startTime}–${endTime} WIB`;
+      }
+      const endDay = endDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+      return `${startDay} – ${endDay}`;
+    }
+    return `${startDay} · ${startTime} WIB`;
+  })();
 
   return (
     <div className="eticket-portal-page">
-      {/* Top Header */}
+      {/* Top Frosted Header */}
       <header className="et-header">
         <div className="et-header-container">
           <Link to="/" className="et-logo">
-            L'OrdalTre<span className="gradient-text">.in</span>
+            <span className="et-logo-mark">L</span>
+            <span>L'OrdalTre<span className="gradient-text">.in</span></span>
           </Link>
-          <div className="et-header-badge">
-            <FiShield size={14} />
-            <span>Verified Cryptographic E-Ticket</span>
+          <div className="et-header-right">
+            <div className="et-header-badge">
+              <FiShield size={13} />
+              <span>Verified E-Ticket</span>
+            </div>
+            <button
+              type="button"
+              className="et-theme-toggle"
+              onClick={toggleTheme}
+              aria-label="Ubah tema terang/gelap"
+              title={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+            >
+              {theme === 'dark' ? <FiSun size={16} /> : <FiMoon size={16} />}
+            </button>
           </div>
         </div>
       </header>
@@ -248,138 +283,122 @@ export default function BuyerETicketPortal() {
       {/* Main E-Ticket Pass Content */}
       <main className="et-main">
         <div className="et-pass-wrapper animate-fadeInUp">
-          {/* Anti-Fraud Scan Notification Alert */}
-          {scanAlert.show && (
-            <div
-              className={`dp-alert ${scanAlert.type === 'fraud' ? 'dp-alert-error' : 'dp-alert-success'}`}
-              style={{
-                borderRadius: '16px',
-                padding: '16px 20px',
-                fontSize: '14px',
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                animation: 'fadeIn 0.3s ease'
-              }}
-            >
-              {scanAlert.type === 'fraud' ? <FiAlertTriangle size={24} style={{ flexShrink: 0 }} /> : <FiCheckCircle size={24} style={{ flexShrink: 0 }} />}
-              <span style={{ flex: 1 }}>{scanAlert.text}</span>
-              <button
-                style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer' }}
-                onClick={() => setScanAlert({ show: false, type: '', text: '' })}
-              >
-                <FiX size={18} />
-              </button>
-            </div>
-          )}
-
           {emailSentAlert && (
-            <div
-              className="dp-alert dp-alert-success"
-              style={{
-                borderRadius: '16px',
-                padding: '14px 20px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px'
-              }}
-            >
+            <div className="et-toast-banner">
               <FiMail size={18} />
-              <span>E-Ticket resmi ber-QR Code telah berhasil dikirimkan ulang ke <strong>{ticket.buyer_email}</strong>!</span>
+              <span>E-Ticket resmi ber-QR Code telah dikirim ulang ke <strong>{ticket.buyer_email}</strong>.</span>
             </div>
           )}
 
-          {/* Luxury Boarding Pass Card */}
+          {/* Luxury Spatial Glass Boarding Pass Card */}
           <div className={`et-pass-card ${isUsed ? 'et-pass-used' : ''}`}>
-            {/* Pass Header */}
-            <div className="et-pass-header">
-              <div className="et-pass-org">
-                <span className="et-org-label">Penyelenggara Resmi</span>
-                <span className="et-org-name">{ticket.organizer_name || 'Event Organizer'}</span>
+            {/* Top Cinematic Poster / Ambient Mesh Banner */}
+            <div className={`et-pass-hero ${ticket.event_images ? 'has-img' : ''}`}>
+              {ticket.event_images && (
+                <img
+                  src={ticket.event_images}
+                  alt={ticket.event_name}
+                  className="et-pass-hero-img"
+                  onError={(e) => { e.target.style.display = 'none'; }}
+                />
+              )}
+              <div className="et-pass-hero-overlay" />
+
+              <div className="et-pass-hero-top">
+                <div className="et-pass-org-pill">
+                  <span className="et-org-dot" />
+                  <span>{ticket.organizer_name || 'Official Event Organizer'}</span>
+                </div>
+                <div className={`et-status-pill ${isUsed ? 'used' : ticket.refund_status ? 'refund' : 'valid'}`}>
+                  <span className="et-status-dot" />
+                  {isUsed ? 'SUDAH DIGUNAKAN' : ticket.refund_status ? `REFUND · ${ticket.refund_status}` : 'VALID · SIAP SCAN'}
+                </div>
               </div>
-              <div className={`et-status-pill ${isUsed ? 'used' : ticket.refund_status ? 'refund' : 'valid'}`}>
-                {isUsed ? 'STATUS: SUDAH DIGUNAKAN (USED)' : ticket.refund_status ? `REFUND: ${ticket.refund_status}` : 'STATUS: VALID (SIAP SCAN)'}
+
+              <div className="et-pass-hero-bottom">
+                <div className="et-pass-badges-row">
+                  <span className="et-tier-badge">
+                    <FiTag size={11} />
+                    {ticket.tier_name || 'PASS'}
+                  </span>
+                  {ticket.category && <span className="et-cat-pill">{ticket.category}</span>}
+                </div>
+                <h1 className="et-event-name">{ticket.event_name}</h1>
               </div>
             </div>
 
-            {/* Event Info Header */}
-            <div className="et-pass-event">
-              <span className="et-tier-badge">{ticket.tier_name || 'VIP'}</span>
-              <h1 className="et-event-name">{ticket.event_name}</h1>
-            </div>
-
-            {/* Event Meta Grid */}
+            {/* 2x2 Bento Event Meta Grid */}
             <div className="et-pass-meta">
               <div className="et-meta-box">
-                <span className="et-meta-k"><FiCalendar size={13} /> WAKTU & TANGGAL</span>
-                <span className="et-meta-v">
-                  {ticket.event_date ? new Date(ticket.event_date).toLocaleDateString('id-ID', {
-                    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
-                  }) : 'Sesuai Jadwal'}
-                </span>
+                <span className="et-meta-k"><FiCalendar size={12} /> WAKTU & TANGGAL</span>
+                <span className="et-meta-v">{formattedEventSchedule}</span>
               </div>
 
               <div className="et-meta-box">
-                <span className="et-meta-k"><FiMapPin size={13} /> VENUE</span>
+                <span className="et-meta-k"><FiMapPin size={12} /> LOKASI VENUE</span>
                 <span className="et-meta-v">{ticket.venue_name || 'Venue Resmi'}</span>
               </div>
 
               <div className="et-meta-box">
-                <span className="et-meta-k">NAMA PEMEGANG</span>
+                <span className="et-meta-k"><FiUser size={12} /> PEMEGANG TIKET</span>
                 <span className="et-meta-v">{ticket.buyer_name}</span>
               </div>
 
-              <div className="et-meta-box">
-                <span className="et-meta-k">NOMINAL TIKET</span>
+              <div className="et-meta-box et-meta-price">
+                <span className="et-meta-k"><FiClock size={12} /> NOMINAL TIKET</span>
                 <span className="et-meta-v">{formatCurrency(ticket.unit_price || ticket.ticket_price)}</span>
               </div>
             </div>
 
-            {/* Perforation Line */}
-            <div className="et-perforation">
+            {/* Authentic Ticket Perforation Tear */}
+            <div className="et-perforation" aria-hidden="true">
               <div className="et-hole-left" />
               <div className="et-dashed-line" />
               <div className="et-hole-right" />
             </div>
 
-            {/* Pass QR Section */}
+            {/* Spotlight QR Vault Section */}
             <div className="et-pass-qr-section">
-              <div className={`et-qr-frame ${isUsed ? 'qr-disabled' : ''}`}>
-                <QRCodeSVG
-                  id="eticket-qr-svg"
-                  value={ticket.qr_code_hash}
-                  size={200}
-                  level="H"
-                  includeMargin={true}
-                  bgColor="#ffffff"
-                  fgColor="#08080c"
-                />
-                {/* Diagonal Watermark Stamp if Ticket is already USED */}
-                {isUsed && (
-                  <div className="et-used-watermark-overlay">
-                    <span>SUDAH DIGUNAKAN</span>
-                    <small>Gate Check-In Verified</small>
-                  </div>
-                )}
+              <div className={`et-qr-vault ${isUsed ? 'qr-disabled' : ''}`}>
+                <span className="et-qr-corner tl" />
+                <span className="et-qr-corner tr" />
+                <span className="et-qr-corner bl" />
+                <span className="et-qr-corner br" />
+                <div className="et-qr-frame">
+                  <QRCodeSVG
+                    id="eticket-qr-svg"
+                    value={ticket.qr_code_hash}
+                    size={208}
+                    level="H"
+                    includeMargin={true}
+                    bgColor="#ffffff"
+                    fgColor="#0d1e2b"
+                  />
+                  {isUsed && (
+                    <div className="et-used-watermark-overlay">
+                      <span>SUDAH DIGUNAKAN</span>
+                      <small>Gate Check-In Verified</small>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="et-qr-instructions">
                 {isUsed ? (
-                  <span className="et-scan-tip" style={{ color: '#ef4444', fontWeight: 700 }}>
-                    ⛔ Tiket ini sudah hangus karena telah di-scan di pintu masuk.
+                  <span className="et-scan-tip is-used">
+                    Tiket ini sudah dipindai di pintu masuk dan tidak dapat digunakan ulang.
                   </span>
                 ) : (
                   <span className="et-scan-tip">
-                    Tunjukkan QR Code di atas kepada petugas scan di Pintu Masuk (Gate).
+                    Naikkan kecerahan layar HP & tunjukkan QR ini kepada petugas di Gate Masuk.
                   </span>
                 )}
 
                 <div className="et-hash-row">
-                  <span className="et-hash-label">KODE TIKET:</span>
-                  <code className="et-hash-code" style={{ fontSize: '18px', letterSpacing: '2px', fontWeight: '800' }}>{ticket.qr_code_hash}</code>
-                  <button className="et-copy-btn" onClick={handleCopyHash} title="Salin Kode Tiket">
-                    {copiedHash ? <FiCheck size={14} color="#4ade80" /> : <FiCopy size={14} />}
+                  <span className="et-hash-label">KODE TIKET</span>
+                  <code className="et-hash-code">{ticket.qr_code_hash}</code>
+                  <button type="button" className="et-copy-btn" onClick={handleCopyHash} title="Salin Kode Tiket">
+                    {copiedHash ? <FiCheck size={14} color="#16a34a" /> : <FiCopy size={14} />}
                   </button>
                 </div>
               </div>
@@ -388,108 +407,77 @@ export default function BuyerETicketPortal() {
             {/* Attendee Details Footer */}
             <div className="et-pass-footer">
               <div className="et-footer-meta">
-                <span>Kode Tiket: <code>{ticket.qr_code_hash}</code></span>
-                <span>Email: {ticket.buyer_email}</span>
-                {ticket.buyer_phone && <span>WhatsApp: {ticket.buyer_phone}</span>}
+                <span>Email: <strong>{ticket.buyer_email}</strong></span>
+                {ticket.buyer_phone && <span>WhatsApp: <strong>{ticket.buyer_phone}</strong></span>}
+                <span>1 QR = 1x Check-in Resmi</span>
               </div>
             </div>
           </div>
 
-          {/* Quick Action Delivery & Download Bar */}
-          <div className="et-delivery-actions-bar glass-card">
-            <button className="et-delivery-btn" onClick={() => window.print()}>
-              <FiPrinter size={16} /> <span>Unduh / Cetak Tiket (PDF)</span>
+          {/* Sleek Delivery & Download Bar */}
+          <div className="et-delivery-actions-bar">
+            <button type="button" className="et-delivery-btn is-primary" onClick={() => window.print()}>
+              <FiPrinter size={15} /> <span>Cetak / PDF</span>
             </button>
-            <button className="et-delivery-btn" onClick={handleDownloadQR}>
-              <FiDownload size={16} /> <span>Simpan Barcode QR</span>
+            <button type="button" className="et-delivery-btn" onClick={handleDownloadQR}>
+              <FiDownload size={15} /> <span>Simpan QR</span>
             </button>
-            <button className="et-delivery-btn" onClick={handleShareToWhatsApp}>
-              <FaWhatsapp size={16} /> <span>Kirim ke WhatsApp</span>
+            <button type="button" className="et-delivery-btn" onClick={handleShareToWhatsApp}>
+              <FaWhatsapp size={15} /> <span>Bagikan WA</span>
             </button>
-            <button className="et-delivery-btn" onClick={handleResendEmail}>
-              <FiSend size={16} /> <span>Kirim Ulang Email</span>
+            <button type="button" className="et-delivery-btn" onClick={handleResendEmail}>
+              <FiSend size={15} /> <span>Kirim Ulang Email</span>
             </button>
           </div>
 
-          {/* Organizer / Staff Anti-Fraud Check-In Tester */}
-          <div
-            className="glass-card"
-            style={{
-              padding: '20px 24px',
-              borderRadius: '18px',
-              border: isUsed ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid rgba(34, 197, 94, 0.3)',
-              background: isUsed ? 'rgba(239, 68, 68, 0.08)' : 'rgba(34, 197, 94, 0.08)'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
-              <div>
-                <h4 style={{ margin: '0 0 4px 0', fontSize: '15px', color: '#FFFFFF' }}>
-                  🛡️ Fitur Anti-Kecurangan: Uji Single-Scan Pintu Masuk
-                </h4>
-                <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
-                  {isUsed
-                    ? 'Tiket ini berstatus USED. Mengklik tombol di samping akan menolak pemindaian ganda.'
-                    : 'Simulasikan petugas gate memindai QR code tiket ini. Tiket hanya dapat di-scan 1 kali.'}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={handleSimulateGateScan}
-                style={{
-                  background: isUsed ? '#ef4444' : '#22c55e',
-                  color: '#FFFFFF',
-                  fontWeight: 700,
-                  fontSize: '13px',
-                  padding: '10px 18px',
-                  borderRadius: '999px',
-                  border: 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                {isUsed ? '⚠️ Coba Scan Ulang (Uji Tolak)' : '⚡ Simulasikan Scan Gate Masuk'}
-              </button>
-            </div>
-          </div>
-
-          {/* Action Deep-Links Grid (WhatsApp, Maps, Gojek, Grab, Refund) */}
+          {/* Conditional Quick Links & Transport (ONLY shows what EO configured!) */}
           <div className="et-actions-container">
-            <h2 className="et-actions-title">Aksi Cepat & Transportasi ke Venue</h2>
+            {hasQuickLinks && (
+              <>
+                <h2 className="et-actions-title">Akses & Transportasi ke Venue</h2>
+                <div className="et-actions-grid">
+                  {waGroupUrl && (
+                    <a href={waGroupUrl} target="_blank" rel="noopener noreferrer" className="et-action-card wa">
+                      <div className="et-action-icon"><FaWhatsapp size={20} color="#16a34a" /></div>
+                      <div className="et-action-info">
+                        <span className="et-action-label">Komunitas Peserta</span>
+                        <span className="et-action-val">Gabung Grup WhatsApp <FiExternalLink size={13} /></span>
+                      </div>
+                    </a>
+                  )}
 
-            <div className="et-actions-grid">
-              <a href={waGroupUrl} target="_blank" rel="noopener noreferrer" className="et-action-card wa">
-                <div className="et-action-icon wa-icon">💬</div>
-                <div className="et-action-info">
-                  <span className="et-action-label">Grup Resmi Peserta</span>
-                  <span className="et-action-val">Gabung WhatsApp Group <FiExternalLink size={14} /></span>
-                </div>
-              </a>
+                  {googleMapsUrl && (
+                    <a href={googleMapsUrl} target="_blank" rel="noopener noreferrer" className="et-action-card maps">
+                      <div className="et-action-icon"><FiMapPin size={20} color="#2563eb" /></div>
+                      <div className="et-action-info">
+                        <span className="et-action-label">Navigasi GPS</span>
+                        <span className="et-action-val">Buka Google Maps <FiExternalLink size={13} /></span>
+                      </div>
+                    </a>
+                  )}
 
-              <a href={googleMapsUrl} target="_blank" rel="noopener noreferrer" className="et-action-card maps">
-                <div className="et-action-icon maps-icon">📍</div>
-                <div className="et-action-info">
-                  <span className="et-action-label">Navigasi GPS Venue</span>
-                  <span className="et-action-val">Buka Google Maps <FiExternalLink size={14} /></span>
-                </div>
-              </a>
+                  {gojekUrl && (
+                    <a href={gojekUrl} target="_blank" rel="noopener noreferrer" className="et-action-card gojek">
+                      <div className="et-action-icon"><FiNavigation size={20} color="#00aa13" /></div>
+                      <div className="et-action-info">
+                        <span className="et-action-label">Transportasi Online</span>
+                        <span className="et-action-val">Pesan Gojek ke Venue <FiExternalLink size={13} /></span>
+                      </div>
+                    </a>
+                  )}
 
-              <a href={gojekUrl} target="_blank" rel="noopener noreferrer" className="et-action-card gojek">
-                <div className="et-action-icon gojek-icon">🛵</div>
-                <div className="et-action-info">
-                  <span className="et-action-label">Transportasi Online</span>
-                  <span className="et-action-val">Pesan Gojek Ride <FiNavigation size={14} /></span>
+                  {grabUrl && (
+                    <a href={grabUrl} target="_blank" rel="noopener noreferrer" className="et-action-card grab">
+                      <div className="et-action-icon"><FiNavigation size={20} color="#00b14f" /></div>
+                      <div className="et-action-info">
+                        <span className="et-action-label">Transportasi Online</span>
+                        <span className="et-action-val">Pesan Grab ke Venue <FiExternalLink size={13} /></span>
+                      </div>
+                    </a>
+                  )}
                 </div>
-              </a>
-
-              <a href={grabUrl} target="_blank" rel="noopener noreferrer" className="et-action-card grab">
-                <div className="et-action-icon grab-icon">🚗</div>
-                <div className="et-action-info">
-                  <span className="et-action-label">Transportasi Online</span>
-                  <span className="et-action-val">Pesan GrabCar / Bike <FiNavigation size={14} /></span>
-                </div>
-              </a>
-            </div>
+              </>
+            )}
 
             {/* Refund Action Section */}
             <div className="et-refund-section glass-card">

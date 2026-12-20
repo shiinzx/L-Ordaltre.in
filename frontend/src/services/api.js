@@ -35,7 +35,8 @@ api.interceptors.response.use(
     const url = error.config?.url || '';
     const isCustomerCall = typeof url === 'string' && url.includes('/customer/');
     const isAdminCall = typeof url === 'string' && url.startsWith('/admin');
-    if ((error.response?.status === 401 || error.response?.status === 403) && !isCustomerCall && !isAdminCall) {
+    // Only clear EO token on 401 (expired/invalid JWT), NEVER on 403 business-rule errors (e.g. EVENT_LIMIT_REACHED)
+    if (error.response?.status === 401 && !isCustomerCall && !isAdminCall) {
       localStorage.removeItem('lordaltren-token');
     }
     return Promise.reject(error);

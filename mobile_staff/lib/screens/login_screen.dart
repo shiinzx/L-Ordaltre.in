@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../config/api_config.dart';
+import '../theme/app_theme.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -23,8 +24,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
-    
-    // Hide keyboard
     FocusScope.of(context).unfocus();
 
     final success = await context.read<AuthProvider>().login(
@@ -48,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white.withValues(alpha: 0.9),
+        backgroundColor: Colors.white.withValues(alpha: 0.94),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: const Text('Pengaturan Jaringan', style: TextStyle(fontWeight: FontWeight.bold)),
         content: TextField(
@@ -56,7 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
           decoration: InputDecoration(
             labelText: 'API Base URL',
             hintText: 'http://192.168.x.x:5000',
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
         actions: [
@@ -66,7 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF64ADC4),
+              backgroundColor: AppColors.tealDeep,
               foregroundColor: Colors.white,
               elevation: 0,
             ),
@@ -87,73 +86,49 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings_outlined, color: Colors.black54),
+            icon: const Icon(Icons.settings_outlined, color: AppColors.textDark),
             onPressed: _showSettingsDialog,
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          // Background Gradient Elements
-          Positioned(
-            top: -100,
-            right: -50,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [Color(0xFF64ADC4), Colors.transparent],
-                  stops: [0.1, 1.0],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -50,
-            left: -100,
-            child: Container(
-              width: 350,
-              height: 350,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [const Color(0xFF64ADC4).withValues(alpha: 0.5), Colors.transparent],
-                  stops: [0.1, 1.0],
-                ),
-              ),
-            ),
-          ),
-          
-          // Glassmorphism Content
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24.0),
+      body: TealPeachBackdrop(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24.0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(32),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 20.0, sigmaY: 20.0),
+                    filter: ImageFilter.blur(sigmaX: 24.0, sigmaY: 24.0),
                     child: Container(
-                      padding: const EdgeInsets.all(32.0),
+                      padding: const EdgeInsets.all(30.0),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.6),
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.white.withValues(alpha: 0.78),
+                            const Color(0xFFEEF7F9).withValues(alpha: 0.62),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
                         borderRadius: BorderRadius.circular(32),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.8),
+                          color: Colors.white.withValues(alpha: 0.9),
                           width: 1.5,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 24,
-                            offset: const Offset(0, 8),
+                            color: AppColors.tealDeep.withValues(alpha: 0.12),
+                            blurRadius: 32,
+                            offset: const Offset(0, 14),
                           ),
                         ],
                       ),
@@ -161,106 +136,114 @@ class _LoginScreenState extends State<LoginScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Logo/Brand
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF64ADC4).withValues(alpha: 0.2),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 10),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.qr_code_scanner_rounded,
-                              size: 64,
-                              color: Color(0xFF64ADC4),
+                          Center(
+                            child: Container(
+                              padding: const EdgeInsets.all(18),
+                              decoration: BoxDecoration(
+                                gradient: AppColors.primaryGradient,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.tealDeep.withValues(alpha: 0.28),
+                                    blurRadius: 22,
+                                    offset: const Offset(0, 10),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.qr_code_scanner_rounded,
+                                size: 48,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 22),
                           const Text(
                             'L\'OrdalTre.in',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 32,
+                              fontSize: 30,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E293B),
+                              color: AppColors.textDark,
                               letterSpacing: -0.5,
                             ),
                           ),
                           const SizedBox(height: 4),
                           const Text(
-                            'STAFF PORTAL',
+                            'STAFF SCANNER PORTAL',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64ADC4),
-                              letterSpacing: 4,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 11.5,
+                              color: AppColors.tealDeep,
+                              letterSpacing: 3.2,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 48),
-          
-                          // Form
+                          const SizedBox(height: 36),
+
                           Form(
                             key: _formKey,
                             child: Column(
                               children: [
                                 TextFormField(
                                   controller: _keyController,
-                                  style: const TextStyle(fontWeight: FontWeight.w500),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textDark,
+                                  ),
                                   decoration: InputDecoration(
                                     filled: true,
-                                    fillColor: Colors.white.withValues(alpha: 0.8),
+                                    fillColor: Colors.white.withValues(alpha: 0.85),
                                     labelText: 'App Access Key',
-                                    labelStyle: const TextStyle(color: Colors.black54),
-                                    hintText: 'SCAN-BUDI-2026',
-                                    prefixIcon: const Icon(Icons.key_rounded, color: Color(0xFF64ADC4)),
+                                    labelStyle: const TextStyle(color: AppColors.textMuted),
+                                    hintText: 'Masukkan key dari Dashboard EO',
+                                    prefixIcon: const Icon(Icons.key_rounded, color: AppColors.tealDeep),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(16),
+                                      borderRadius: BorderRadius.circular(18),
                                       borderSide: BorderSide.none,
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                      borderSide: const BorderSide(color: Colors.white, width: 2),
+                                      borderRadius: BorderRadius.circular(18),
+                                      borderSide: const BorderSide(color: Colors.white, width: 1.5),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(16),
+                                      borderRadius: BorderRadius.circular(18),
                                       borderSide: const BorderSide(
-                                        color: Color(0xFF64ADC4),
+                                        color: AppColors.tealPrimary,
                                         width: 2,
                                       ),
                                     ),
                                   ),
                                   validator: (value) {
                                     if (value == null || value.trim().isEmpty) {
-                                      return 'Key tidak boleh kosong';
+                                      return 'Access Key tidak boleh kosong';
                                     }
                                     return null;
                                   },
                                   textInputAction: TextInputAction.done,
                                   onFieldSubmitted: (_) => _login(),
                                 ),
+                                const SizedBox(height: 10),
+                                const Text(
+                                  'Dapatkan Access Key dari Dashboard EO -> Manajemen Staf',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
                                 const SizedBox(height: 24),
                                 Container(
                                   width: double.infinity,
-                                  height: 56,
+                                  height: 54,
                                   decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(16),
-                                    gradient: const LinearGradient(
-                                      colors: [Color(0xFF64ADC4), Color(0xFF4A90E2)],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                    gradient: AppColors.primaryGradient,
                                     boxShadow: [
                                       BoxShadow(
-                                        color: const Color(0xFF64ADC4).withValues(alpha: 0.3),
-                                        blurRadius: 12,
-                                        offset: const Offset(0, 6),
+                                        color: AppColors.tealDeep.withValues(alpha: 0.32),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 8),
                                       ),
                                     ],
                                   ),
@@ -270,22 +253,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                       backgroundColor: Colors.transparent,
                                       shadowColor: Colors.transparent,
                                       shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
+                                        borderRadius: BorderRadius.circular(999),
                                       ),
                                     ),
                                     child: isLoading
                                         ? const SizedBox(
-                                            height: 24,
-                                            width: 24,
+                                            height: 22,
+                                            width: 22,
                                             child: CircularProgressIndicator(
                                               strokeWidth: 3,
                                               valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                                             ),
                                           )
                                         : const Text(
-                                            'Masuk',
+                                            'Masuk ke Scanner',
                                             style: TextStyle(
-                                              fontSize: 16,
+                                              fontSize: 15.5,
                                               fontWeight: FontWeight.bold,
                                               color: Colors.white,
                                             ),
@@ -303,7 +286,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

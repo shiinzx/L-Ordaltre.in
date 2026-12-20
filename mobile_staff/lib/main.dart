@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import 'config/api_config.dart';
+import 'theme/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/scanner_provider.dart';
 import 'providers/stats_provider.dart';
@@ -38,13 +39,13 @@ class StaffApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF4F7FA), // Very light cool grey/white
-        primaryColor: const Color(0xFF64ADC4),
+        scaffoldBackgroundColor: AppColors.neutralMist,
+        primaryColor: AppColors.tealDeep,
         colorScheme: const ColorScheme.light(
-          primary: Color(0xFF64ADC4),
-          secondary: Color(0xFF2C3E50),
+          primary: AppColors.tealDeep,
+          secondary: AppColors.tealPrimary,
           surface: Colors.white,
-          error: Color(0xFFFF5E5E),
+          error: Color(0xFFEF4444),
         ),
         cardTheme: const CardThemeData(
           color: Colors.white,
@@ -54,8 +55,8 @@ class StaffApp extends StatelessWidget {
           ),
         ),
         textTheme: GoogleFonts.outfitTextTheme(ThemeData.light().textTheme).copyWith(
-          displayLarge: GoogleFonts.outfit(color: const Color(0xFF1E293B)),
-          bodyLarge: GoogleFonts.outfit(color: const Color(0xFF475569)),
+          displayLarge: GoogleFonts.outfit(color: AppColors.textDark),
+          bodyLarge: GoogleFonts.outfit(color: AppColors.textMuted),
         ),
         useMaterial3: true,
       ),
@@ -63,8 +64,10 @@ class StaffApp extends StatelessWidget {
         builder: (context, auth, _) {
           if (auth.isLoading) {
             return const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(color: Color(0xFF64ADC4)),
+              body: TealPeachBackdrop(
+                child: Center(
+                  child: CircularProgressIndicator(color: AppColors.tealDeep),
+                ),
               ),
             );
           }

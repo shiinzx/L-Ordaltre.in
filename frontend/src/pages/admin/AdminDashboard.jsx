@@ -4,22 +4,37 @@ import {
   FiShield, FiUsers, FiClock, FiDollarSign, FiCheckCircle,
   FiXCircle, FiAlertTriangle, FiSend, FiCopy, FiExternalLink,
   FiRefreshCw, FiLogOut, FiSearch, FiCheck, FiLock, FiGlobe, FiLayers,
-  FiUserPlus, FiKey, FiActivity, FiEye, FiSmartphone
+  FiUserPlus, FiKey, FiActivity, FiEye, FiSmartphone, FiSun, FiMoon, FiGrid,
+  FiMail, FiPhone, FiCalendar, FiCreditCard, FiFileText
 } from 'react-icons/fi';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import { useUiFeedback } from '../../context/UiFeedbackContext';
+import { useTheme } from '../../context/ThemeContext';
+import GlassSelect from '../../components/GlassSelect';
+import './AdminDashboard.css';
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
+  const { logout } = useAuth();
+  const { showConfirm } = useUiFeedback();
+  const { theme, toggleTheme } = useTheme();
   const [admin, setAdmin] = useState(null);
   const [stats, setStats] = useState(null);
   const [pendingTenants, setPendingTenants] = useState([]);
   const [allTenants, setAllTenants] = useState([]);
   const [buyersAudit, setBuyersAudit] = useState({ summary: {}, tickets: [] });
+  const [historyLogs, setHistoryLogs] = useState([]);
+  const [historyFilter, setHistoryFilter] = useState('ALL');
+  const [historySearch, setHistorySearch] = useState('');
+  const [wrConfig, setWrConfig] = useState({ enabled: true, maxConcurrent: 50, totalActive: 0, totalWaiting: 0 });
+  const [wrMaxInput, setWrMaxInput] = useState('50');
+  const [wrSaving, setWrSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
-  const [activeTab, setActiveTab] = useState('audit'); // 'audit' | 'pending' | 'tenants' | 'packages'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'audit' | 'pending' | 'tenants' | 'packages'
 
   // Buyer Audit filter & detail modal state
   const [auditSearch, setAuditSearch] = useState('');
@@ -101,17 +116,24 @@ export default function AdminDashboard() {
     setLoading(true);
     try {
       const ts = { params: { _t: Date.now() } };
-      const [statsRes, pendingRes, tenantsRes, auditRes] = await Promise.all([
+      const [statsRes, pendingRes, tenantsRes, auditRes, wrRes, historyRes] = await Promise.all([
         api.get('/admin/stats', ts),
         api.get('/admin/pending', ts),
         api.get('/admin/tenants', ts),
-        api.get('/admin/buyers-audit', ts).catch(() => ({ data: { data: { summary: {}, tickets: [] } } }))
+        api.get('/admin/buyers-audit', ts).catch(() => ({ data: { data: { summary: {}, tickets: [] } } })),
+        api.get('/admin/waiting-room/config', ts).catch(() => ({ data: { data: null } })),
+        api.get('/admin/history', ts).catch(() => ({ data: { data: [] } }))
       ]);
 
       setStats(statsRes.data.data);
       setPendingTenants(pendingRes.data.data || []);
       setAllTenants(tenantsRes.data.data || []);
       setBuyersAudit(auditRes.data?.data || { summary: {}, tickets: [] });
+      setHistoryLogs(historyRes.data?.data || []);
+      if (wrRes.data?.data) {
+        setWrConfig(wrRes.data.data);
+        setWrMaxInput(String(wrRes.data.data.maxConcurrent ?? 50));
+      }
       setLastUpdated(new Date());
       if (isManual) showToast('✅ Semua data Super Admin berhasil diperbarui!');
     } catch (err) {
@@ -145,8 +167,34 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleUpdateWaitingRoom = async (nextEnabled, nextMax) => {
+    setWrSaving(true);
+    try {
+      const res = await api.put('/admin/waiting-room/config', {
+        enabled: nextEnabled,
+        maxConcurrent: parseInt(nextMax, 10) || 50,
+      });
+      if (res.data?.success && res.data.data) {
+        setWrConfig(res.data.data);
+        setWrMaxInput(String(res.data.data.maxConcurrent));
+        showToast(`✅ Waiting List diperbarui (${res.data.data.enabled ? `Aktif • Maks ${res.data.data.maxConcurrent} pengunjung` : 'Nonaktif'})`);
+      }
+    } catch (err) {
+      showToast('⚠️ ' + (err.response?.data?.message || 'Gagal memperbarui Waiting List'));
+    } finally {
+      setWrSaving(false);
+    }
+  };
+
   const handleResetTenantPassword = async (t) => {
-    if (!window.confirm(`Reset password untuk akun tenant "${t.business_name}"? Password sementara baru akan dibuat.`)) return;
+    const ok = await showConfirm({
+      title: 'Reset Password Tenant?',
+      message: `Reset password untuk akun tenant "${t.business_name}"? Password sementara baru akan dibuat.`,
+      confirmText: 'Ya, Reset Password',
+      cancelText: 'Batal',
+      variant: 'warning'
+    });
+    if (!ok) return;
     try {
       const res = await api.post(`/admin/tenants/${t.tenant_id}/reset-password`);
       if (res.data.success) {
@@ -154,14 +202,13 @@ export default function AdminDashboard() {
         showToast(`🔑 Password ${t.business_name} berhasil direset!`);
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Gagal reset password tenant');
+      showToast('⚠️ ' + (err.response?.data?.message || 'Gagal reset password tenant'));
     }
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('lordaltren-admin-token');
-    localStorage.removeItem('lordaltren-admin');
-    navigate('/admin/login');
+    logout();
+    navigate('/login', { replace: true });
   };
 
   // Open Provisioning Modal — backend auto-generates @ordaldalam.in username +
@@ -208,7 +255,14 @@ export default function AdminDashboard() {
       setDispatchModal(true);
       fetchData(); // Refresh lists
     } catch (err) {
-      setProvisionError(err.response?.data?.message || 'Gagal memprovisi tenant.');
+      if (err.response?.status === 409 || err.response?.data?.code === 'ALREADY_PROVISIONED') {
+        setProvisionModal(false);
+        setToastMsg(`Tenant ${selectedApplicant.business_name} sudah berstatus ACTIVE. Daftar diperbarui.`);
+        setTimeout(() => setToastMsg(''), 4000);
+        fetchData();
+      } else {
+        setProvisionError(err.response?.data?.message || 'Gagal memprovisi tenant.');
+      }
     } finally {
       setIsProvisioning(false);
     }
@@ -346,7 +400,99 @@ export default function AdminDashboard() {
   });
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+    <div className="adm-shell">
+      {/* Floating Frosted Glass Pill Side Rail */}
+      <aside className="adm-rail">
+        <div className="adm-rail-orb" title="L'OrdalTre.in Super Admin">
+          <FiShield size={20} />
+        </div>
+
+        <nav className="adm-rail-nav">
+          <button
+            type="button"
+            className={`adm-rail-btn ${activeTab === 'overview' ? 'active' : ''}`}
+            onClick={() => setActiveTab('overview')}
+            data-tooltip="Overview & Traffic Guard"
+          >
+            <FiGrid size={19} />
+          </button>
+
+          <button
+            type="button"
+            className={`adm-rail-btn ${activeTab === 'audit' ? 'active' : ''}`}
+            onClick={() => setActiveTab('audit')}
+            data-tooltip="Audit Pembeli & Anti-Kecurangan"
+          >
+            <FiActivity size={19} />
+            {(buyersAudit.summary?.flagged_issues || 0) > 0 && (
+              <span className="adm-rail-dot-badge">{buyersAudit.summary.flagged_issues}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`adm-rail-btn ${activeTab === 'pending' ? 'active' : ''}`}
+            onClick={() => setActiveTab('pending')}
+            data-tooltip="Pending Approvals"
+          >
+            <FiClock size={19} />
+            {pendingTenants.length > 0 && (
+              <span className="adm-rail-dot-badge" style={{ background: '#eab308', color: '#0f172a' }}>
+                {pendingTenants.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`adm-rail-btn ${activeTab === 'tenants' ? 'active' : ''}`}
+            onClick={() => setActiveTab('tenants')}
+            data-tooltip={`Akun Tenant (${allTenants.length})`}
+          >
+            <FiUsers size={19} />
+          </button>
+
+          <button
+            type="button"
+            className={`adm-rail-btn ${activeTab === 'packages' ? 'active' : ''}`}
+            onClick={() => setActiveTab('packages')}
+            data-tooltip="Paket & Limit Aturan"
+          >
+            <FiLayers size={19} />
+          </button>
+
+          <button
+            type="button"
+            className={`adm-rail-btn ${activeTab === 'history' ? 'active' : ''}`}
+            onClick={() => setActiveTab('history')}
+            data-tooltip="Riwayat Aktivitas"
+          >
+            <FiFileText size={19} />
+          </button>
+        </nav>
+
+        <div className="adm-rail-footer">
+          <button
+            type="button"
+            className="adm-rail-btn"
+            onClick={toggleTheme}
+            data-tooltip={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+          >
+            {theme === 'dark' ? <FiSun size={18} /> : <FiMoon size={18} />}
+          </button>
+          <button
+            type="button"
+            className="adm-rail-btn"
+            onClick={handleLogout}
+            data-tooltip="Keluar"
+            style={{ color: '#ef4444' }}
+          >
+            <FiLogOut size={18} />
+          </button>
+        </div>
+      </aside>
+
+      <div className="adm-content-col">
       {toastMsg && (
         <div style={{
           position: 'fixed',
@@ -366,111 +512,91 @@ export default function AdminDashboard() {
         </div>
       )}
       {/* Top Navbar */}
-      <header style={{
-        background: 'var(--bg-secondary)',
-        borderBottom: '1px solid var(--border-glass)',
-        padding: '14px 28px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        position: 'sticky',
-        top: 0,
-        zIndex: 50,
-        backdropFilter: 'blur(12px)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{
-            width: '38px',
-            height: '38px',
-            borderRadius: '10px',
-            background: 'linear-gradient(135deg, var(--accent-primary), #9b7af0)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#0b0f1a',
-            fontWeight: 'bold'
-          }}>
-            <FiShield size={20} />
+      <header className="adm-header">
+        <div className="adm-brand">
+          <div className="adm-brand-icon">
+            <FiShield size={21} />
           </div>
           <div>
-            <h1 style={{ fontSize: '17px', fontWeight: '700', margin: 0, lineHeight: 1.2 }}>
-              L'OrdalTre.in <span style={{ color: 'var(--accent-primary)', fontSize: '13px', fontWeight: '600' }}>[SUPER ADMIN]</span>
+            <h1 className="adm-brand-title">
+              <span>L'OrdalTre.in</span>
+              <span className="adm-role-pill">SUPER ADMIN</span>
             </h1>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-              Manual Credential Provisioning & Tenant Management
+            <span className="adm-brand-sub">
+              Anti-Fraud Audit, Credential Provisioning & Tenant Control Center
             </span>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div className="adm-header-actions">
           <button
             type="button"
+            className="adm-btn-ghost"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+          >
+            {theme === 'dark' ? <><FiSun size={14} /> Mode Terang</> : <><FiMoon size={14} /> Mode Gelap</>}
+          </button>
+
+          <button
+            type="button"
+            className="adm-btn-ghost"
             onClick={() => fetchData(true)}
             disabled={loading || refreshing}
-            style={{
-              background: 'var(--bg-glass)',
-              border: '1px solid var(--border-glass)',
-              borderRadius: 'var(--radius-md)',
-              padding: '7px 14px',
-              color: 'var(--text-primary)',
-              cursor: (loading || refreshing) ? 'wait' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '12px',
-              fontWeight: '600'
-            }}
           >
             <FiRefreshCw size={14} className={(loading || refreshing) ? 'animate-spin' : ''} />
-            {(loading || refreshing) ? 'Memuat...' : 'Refresh Data'}
+            <span>{(loading || refreshing) ? 'Memuat...' : 'Refresh Data'}</span>
             {lastUpdated && !loading && (
-              <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)', marginLeft: '4px' }}>
+              <span style={{ fontSize: '10.5px', opacity: 0.7 }}>
                 ({lastUpdated.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })})
               </span>
             )}
           </button>
 
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '6px 12px',
-            borderRadius: 'var(--radius-md)',
-            background: 'rgba(94, 173, 182, 0.1)',
-            border: '1px solid rgba(94, 173, 182, 0.25)',
-            fontSize: '12px'
-          }}>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e' }} />
-            <span>Admin: <strong>{admin?.username || 'superadmin'}</strong></span>
+          <div className="adm-admin-chip">
+            <span className="adm-dot-online" />
+            <span>{admin?.username || 'superadmin'}</span>
           </div>
 
-          <button
-            onClick={handleLogout}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '13px'
-            }}
-          >
-            <FiLogOut size={16} /> Keluar
+          <button type="button" className="adm-btn-logout" onClick={handleLogout}>
+            <FiLogOut size={15} /> Keluar
           </button>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main style={{ maxWidth: '1300px', margin: '0 auto', padding: '28px 20px' }}>
+      {/* Main Content — 1 Side Nav Icon = 1 Dedicated Module */}
+      <main className="adm-main">
+        {/* Mobile-only module switcher (on desktop, left glass rail controls navigation) */}
+        <div className="adm-tabs adm-mobile-tabs">
+          <button onClick={() => setActiveTab('overview')} className={`adm-tab-btn ${activeTab === 'overview' ? 'active' : ''}`}>
+            <FiGrid size={15} /> Overview
+          </button>
+          <button onClick={() => setActiveTab('audit')} className={`adm-tab-btn ${activeTab === 'audit' ? 'active' : ''}`}>
+            <FiActivity size={15} /> Audit Pembeli
+          </button>
+          <button onClick={() => setActiveTab('pending')} className={`adm-tab-btn ${activeTab === 'pending' ? 'active' : ''}`}>
+            <FiClock size={15} /> Pending ({pendingTenants.length})
+          </button>
+          <button onClick={() => setActiveTab('tenants')} className={`adm-tab-btn ${activeTab === 'tenants' ? 'active' : ''}`}>
+            <FiUsers size={15} /> Tenant ({allTenants.length})
+          </button>
+          <button onClick={() => setActiveTab('packages')} className={`adm-tab-btn ${activeTab === 'packages' ? 'active' : ''}`}>
+            <FiLayers size={15} /> Paket
+          </button>
+          <button onClick={() => setActiveTab('history')} className={`adm-tab-btn ${activeTab === 'history' ? 'active' : ''}`}>
+            <FiFileText size={15} /> Riwayat
+          </button>
+        </div>
+
+        {/* MODULE 0: OVERVIEW & TRAFFIC GUARD */}
+        {activeTab === 'overview' && (
+        <div className="animate-fadeInUp">
+          <div className="adm-module-head">
+            <h2>Overview Platform</h2>
+            <p>Ringkasan performa SaaS, status antrean, dan kontrol Ruang Tunggu Virtual secara real-time.</p>
+          </div>
         {/* KPI Stats Cards Grid */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '16px',
-          marginBottom: '28px'
-        }}>
+        <div className="adm-kpi-grid">
           {/* Pending Approvals Card */}
           <div className="glass-card" style={{
             padding: '20px',
@@ -576,119 +702,93 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Tabs Bar */}
-        <div style={{
+        {/* Virtual Waiting Room (Waiting List) Traffic Control Bar */}
+        <div className="glass-card" style={{
+          padding: '16px 20px',
+          marginBottom: '22px',
+          borderRadius: 'var(--radius-lg)',
           display: 'flex',
-          gap: '8px',
-          borderBottom: '1px solid var(--border-glass)',
-          marginBottom: '20px',
-          paddingBottom: '2px',
-          flexWrap: 'wrap'
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '14px',
+          borderLeft: `4px solid ${wrConfig.enabled ? '#22c55e' : '#94a3b8'}`
         }}>
-          <button
-            onClick={() => setActiveTab('audit')}
-            style={{
-              padding: '10px 18px',
-              border: 'none',
-              background: 'none',
-              color: activeTab === 'audit' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-              borderBottom: activeTab === 'audit' ? '2px solid var(--accent-primary)' : '2px solid transparent',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontSize: '14px'
-            }}
-          >
-            <FiActivity size={16} /> Audit Pembeli & Anti-Kecurangan
-            {(buyersAudit.summary?.flagged_issues || 0) > 0 && (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '700', fontSize: '14px' }}>
+              <FiClock size={16} color="var(--accent-primary)" />
+              <span>Ruang Tunggu Virtual (Waiting List Traffic Guard)</span>
               <span style={{
                 padding: '2px 8px',
-                borderRadius: '12px',
-                background: (buyersAudit.summary?.high_risk || 0) > 0 ? '#ef4444' : '#f59e0b',
-                color: '#ffffff',
+                borderRadius: '99px',
                 fontSize: '11px',
-                fontWeight: '700'
+                fontWeight: '700',
+                background: wrConfig.enabled ? 'rgba(34, 197, 94, 0.14)' : 'rgba(148, 163, 184, 0.18)',
+                color: wrConfig.enabled ? '#15803d' : 'var(--text-secondary)'
               }}>
-                {buyersAudit.summary.flagged_issues}
+                {wrConfig.enabled ? 'AKTIF' : 'NONAKTIF'}
               </span>
-            )}
-          </button>
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px' }}>
+              Saat ini: <strong>{wrConfig.totalActive}</strong> pengunjung aktif • <strong>{wrConfig.totalWaiting}</strong> sedang antre • Batas: <strong>{wrConfig.maxConcurrent}</strong> orang/event
+            </div>
+          </div>
 
-          <button
-            onClick={() => setActiveTab('pending')}
-            style={{
-              padding: '10px 18px',
-              border: 'none',
-              background: 'none',
-              color: activeTab === 'pending' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-              borderBottom: activeTab === 'pending' ? '2px solid var(--accent-primary)' : '2px solid transparent',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontSize: '14px'
-            }}
-          >
-            <FiClock size={16} /> Antrean Pending Approvals
-            {pendingTenants.length > 0 && (
-              <span style={{
-                padding: '2px 8px',
-                borderRadius: '12px',
-                background: '#eab308',
-                color: '#0b0f1a',
-                fontSize: '11px',
-                fontWeight: '700'
-              }}>
-                {pendingTenants.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('tenants')}
-            style={{
-              padding: '10px 18px',
-              border: 'none',
-              background: 'none',
-              color: activeTab === 'tenants' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-              borderBottom: activeTab === 'tenants' ? '2px solid var(--accent-primary)' : '2px solid transparent',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontSize: '14px'
-            }}
-          >
-            <FiUsers size={16} /> Akun Tenant (EO) ({allTenants.length})
-          </button>
-
-          <button
-            onClick={() => setActiveTab('packages')}
-            style={{
-              padding: '10px 18px',
-              border: 'none',
-              background: 'none',
-              color: activeTab === 'packages' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-              borderBottom: activeTab === 'packages' ? '2px solid var(--accent-primary)' : '2px solid transparent',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontSize: '14px'
-            }}
-          >
-            <FiShield size={16} /> Paket & Limit Aturan
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+              <span>Maks Aktif:</span>
+              <input
+                type="number"
+                min={1}
+                max={100000}
+                value={wrMaxInput}
+                onChange={(e) => setWrMaxInput(e.target.value)}
+                style={{
+                  width: '74px',
+                  padding: '6px 8px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-glass)',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
+                  fontSize: '12.5px',
+                  fontWeight: '700'
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={wrSaving}
+              onClick={() => handleUpdateWaitingRoom(wrConfig.enabled, wrMaxInput)}
+              style={{ padding: '7px 12px', fontSize: '12px' }}
+            >
+              Simpan Batas
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={wrSaving}
+              onClick={() => handleUpdateWaitingRoom(!wrConfig.enabled, wrMaxInput)}
+              style={{
+                padding: '7px 14px',
+                fontSize: '12px',
+                background: wrConfig.enabled ? '#64748b' : undefined
+              }}
+            >
+              {wrConfig.enabled ? 'Nonaktifkan' : 'Aktifkan'}
+            </button>
+          </div>
         </div>
+        </div>
+        )}
 
-        {/* TAB 0: Buyer Audit & Anti-Fraud Monitoring */}
+        {/* MODULE 1: Buyer Audit & Anti-Fraud Monitoring */}
         {activeTab === 'audit' && (
           <div className="animate-fadeInUp">
+            <div className="adm-module-head">
+              <h2>Audit Pembeli & Anti-Kecurangan</h2>
+              <p>Pantau setiap transaksi tiket, petugas staff yang melakukan scan, dan deteksi otomatis anomali/kecurangan.</p>
+            </div>
             {/* Audit KPI Strip */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '18px' }}>
               <div className="glass-card" style={{ padding: '16px 18px', borderRadius: 'var(--radius-lg)' }}>
@@ -710,80 +810,52 @@ export default function AdminDashboard() {
             </div>
 
             {/* Audit Filter Bar */}
-            <div style={{ display: 'flex', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
-              <div style={{
-                flex: 1,
-                minWidth: '240px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 14px',
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-glass)',
-                borderRadius: 'var(--radius-md)'
-              }}>
+            <div className="adm-filter-bar">
+              <div className="adm-search-box">
                 <FiSearch size={16} color="var(--text-tertiary)" />
                 <input
                   type="text"
                   placeholder="Cari nama pembeli, email, QR, nama staff scanner, event..."
                   value={auditSearch}
                   onChange={(e) => setAuditSearch(e.target.value)}
-                  style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-primary)', width: '100%', fontSize: '13px' }}
                 />
               </div>
 
-              <select
+              <GlassSelect
                 value={auditRiskFilter}
-                onChange={(e) => setAuditRiskFilter(e.target.value)}
-                style={{
-                  padding: '10px 14px',
-                  background: 'var(--bg-secondary)',
-                  border: '1px solid var(--border-glass)',
-                  borderRadius: 'var(--radius-md)',
-                  color: 'var(--text-primary)',
-                  fontSize: '13px',
-                  outline: 'none'
-                }}
-              >
-                <option value="ALL">Semua Kondisi Audit</option>
-                <option value="ISSUES">⚠️ Ada Masalah / Anomali</option>
-                <option value="HIGH">🚨 Risiko Tinggi (Curang)</option>
-                <option value="SAFE">✅ Aman / Normal</option>
-              </select>
+                onChange={setAuditRiskFilter}
+                options={[
+                  { value: 'ALL', label: 'Semua Kondisi Audit', dotColor: '#64748b' },
+                  { value: 'ISSUES', label: 'Ada Masalah / Anomali', dotColor: '#f59e0b' },
+                  { value: 'HIGH', label: 'Risiko Tinggi (Curang)', dotColor: '#ef4444' },
+                  { value: 'SAFE', label: 'Aman / Normal', dotColor: '#22c55e' },
+                ]}
+              />
 
-              <select
+              <GlassSelect
                 value={auditTenantFilter}
-                onChange={(e) => setAuditTenantFilter(e.target.value)}
-                style={{
-                  padding: '10px 14px',
-                  background: 'var(--bg-secondary)',
-                  border: '1px solid var(--border-glass)',
-                  borderRadius: 'var(--radius-md)',
-                  color: 'var(--text-primary)',
-                  fontSize: '13px',
-                  outline: 'none'
-                }}
-              >
-                <option value="">Semua Tenant (EO)</option>
-                {allTenants.map((t) => (
-                  <option key={t.tenant_id} value={t.tenant_id}>{t.business_name}</option>
-                ))}
-              </select>
+                onChange={setAuditTenantFilter}
+                options={[
+                  { value: '', label: 'Semua Tenant (EO)' },
+                  ...allTenants.map((t) => ({ value: t.tenant_id, label: t.business_name })),
+                ]}
+              />
             </div>
 
             {/* Audit Table */}
-            <div className="glass-card" style={{ overflowX: 'auto', borderRadius: 'var(--radius-lg)' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
-                <thead>
-                  <tr style={{ background: 'var(--bg-tertiary)', borderBottom: '1px solid var(--border-glass)', color: 'var(--text-secondary)' }}>
-                    <th style={{ padding: '13px 14px', whiteSpace: 'nowrap' }}>Pembeli & Kontak</th>
-                    <th style={{ padding: '13px 14px', whiteSpace: 'nowrap' }}>Event & EO</th>
-                    <th style={{ padding: '13px 14px', whiteSpace: 'nowrap' }}>Tiket & Pembayaran</th>
-                    <th style={{ padding: '13px 14px', whiteSpace: 'nowrap' }}>Petugas Scanner (Siapa yang Scan)</th>
-                    <th style={{ padding: '13px 14px', whiteSpace: 'nowrap' }}>Status Audit / Masalah</th>
-                    <th style={{ padding: '13px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>Aksi</th>
-                  </tr>
-                </thead>
+            <div className="adm-table-card">
+              <div className="adm-table-scroll">
+                <table className="adm-table">
+                  <thead>
+                    <tr>
+                      <th>Pembeli & Kontak</th>
+                      <th>Event & EO</th>
+                      <th>Tiket & Pembayaran</th>
+                      <th>Petugas Scanner (Siapa yang Scan)</th>
+                      <th>Status Audit / Masalah</th>
+                      <th style={{ textAlign: 'right' }}>Aksi</th>
+                    </tr>
+                  </thead>
                 <tbody>
                   {filteredAuditTickets.length === 0 ? (
                     <tr>
@@ -886,9 +958,8 @@ export default function AdminDashboard() {
                       <td style={{ padding: '13px 14px', textAlign: 'right' }}>
                         <button
                           type="button"
-                          className="btn-outline"
+                          className="adm-btn-sm"
                           onClick={() => setSelectedAudit(item)}
-                          style={{ padding: '6px 12px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}
                         >
                           <FiEye size={13} /> Detail Audit
                         </button>
@@ -897,13 +968,18 @@ export default function AdminDashboard() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         )}
 
-        {/* TAB 1: Pending Approvals Queue */}
+        {/* MODULE 2: Pending Approvals Queue */}
         {activeTab === 'pending' && (
           <div className="animate-fadeInUp">
+            <div className="adm-module-head">
+              <h2>Antrean Pending Approvals</h2>
+              <p>Verifikasi pendaftaran Event Organizer baru, setujui akun otomatis, atau tolak pengajuan.</p>
+            </div>
             <div style={{
               background: 'rgba(94, 173, 182, 0.05)',
               border: '1px solid rgba(94, 173, 182, 0.2)',
@@ -953,81 +1029,79 @@ export default function AdminDashboard() {
                       borderLeft: '4px solid #eab308'
                     }}
                   >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-                        <h3 style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>
+                    <div className="adm-pending-info">
+                      <div className="adm-pending-head">
+                        <h3 className="adm-pending-title">
                           {applicant.business_name}
                         </h3>
-                        <span style={{
-                          padding: '3px 10px',
-                          borderRadius: '12px',
-                          background: 'rgba(234, 179, 8, 0.15)',
-                          border: '1px solid rgba(234, 179, 8, 0.4)',
-                          color: '#facc15',
-                          fontSize: '11px',
-                          fontWeight: '600'
-                        }}>
+                        <span className="adm-st-badge adm-st-pending">
                           PENDING PROVISION
                         </span>
-                        <span style={{
-                          padding: '3px 10px',
-                          borderRadius: '12px',
-                          background: 'rgba(59, 130, 246, 0.15)',
-                          color: '#60a5fa',
-                          fontSize: '11px',
-                          fontWeight: '600'
-                        }}>
-                          {applicant.package_id} (Maks {applicant.max_event_limit} Event)
+                        <span className="adm-pending-pkg-pill">
+                          {applicant.package_id} · Maks {applicant.max_event_limit} Event
                         </span>
                       </div>
 
-                      <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', fontSize: '13px', color: 'var(--text-secondary)' }}>
-                        <div>📧 Email: <strong>{applicant.email}</strong></div>
-                        <div>📱 WhatsApp: <strong>{applicant.whatsapp_number}</strong></div>
-                        <div>📅 Durasi Sewa: <strong>{applicant.rental_days_bought} Hari</strong></div>
-                        <div>💰 Pembayaran: <strong style={{ color: 'var(--accent-primary)' }}>{formatCurrency(applicant.amount_paid)}</strong></div>
+                      <div className="adm-pending-meta">
+                        <a
+                          href={`mailto:${applicant.email}`}
+                          className="adm-meta-chip adm-meta-link"
+                          title="Kirim Email ke EO"
+                        >
+                          <FiMail size={14} className="adm-meta-ico" />
+                          <span className="adm-meta-lbl">Email</span>
+                          <strong>{applicant.email}</strong>
+                        </a>
+                        <a
+                          href={`https://wa.me/${String(applicant.whatsapp_number || '').replace(/\D/g, '').replace(/^0/, '62')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="adm-meta-chip adm-meta-link"
+                          title="Hubungi via WhatsApp"
+                        >
+                          <FiPhone size={14} className="adm-meta-ico" />
+                          <span className="adm-meta-lbl">WhatsApp</span>
+                          <strong>{applicant.whatsapp_number}</strong>
+                        </a>
+                        <div className="adm-meta-chip">
+                          <FiCalendar size={14} className="adm-meta-ico" />
+                          <span className="adm-meta-lbl">Durasi</span>
+                          <strong>{applicant.rental_days_bought} Hari</strong>
+                        </div>
+                        <div className="adm-meta-chip adm-meta-highlight">
+                          <FiCreditCard size={14} className="adm-meta-ico" />
+                          <span className="adm-meta-lbl">Pembayaran</span>
+                          <strong>{formatCurrency(applicant.amount_paid)}</strong>
+                        </div>
                       </div>
 
-                      <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-                        Diajukan pada: {new Date(applicant.created_at).toLocaleString('id-ID')}
+                      <div className="adm-pending-time">
+                        <FiClock size={12} />
+                        <span>Diajukan pada {new Date(applicant.created_at).toLocaleString('id-ID')}</span>
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    <div className="adm-pending-actions">
                       <button
-                        className="btn-primary"
+                        type="button"
+                        className="btn-primary adm-pending-btn-approve"
                         onClick={() => openProvisionModal(applicant)}
-                        style={{
-                          padding: '12px 20px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          fontWeight: '600'
-                        }}
                       >
-                        <FiShield size={16} /> Setujui (Auto @ordaldalam.in)
+                        <FiShield size={15} /> Setujui (Auto @ordaldalam.in)
                       </button>
                       <button
-                        className="btn-outline"
+                        type="button"
+                        className="adm-pending-btn-reject"
                         onClick={() => openRejectModal(applicant)}
-                        style={{
-                          padding: '12px 20px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          fontWeight: '600',
-                          color: '#f87171',
-                          borderColor: 'rgba(239, 68, 68, 0.4)'
-                        }}
                       >
-                        <FiXCircle size={16} /> Tolak
+                        <FiXCircle size={15} /> Tolak
                       </button>
                       <button
-                        className="btn-outline"
+                        type="button"
+                        className="adm-pending-btn-detail"
                         onClick={() => openDetailModal(applicant)}
-                        style={{ padding: '12px 20px', display: 'flex', alignItems: 'center', gap: '8px' }}
                       >
-                        Detail EO
+                        <FiEye size={15} /> Detail EO
                       </button>
                     </div>
                   </div>
@@ -1037,51 +1111,36 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* TAB 2: All Tenants Directory */}
+        {/* MODULE 3: All Tenants Directory */}
         {activeTab === 'tenants' && (
           <div className="animate-fadeInUp">
+            <div className="adm-module-head">
+              <h2>Manajemen Akun Tenant (EO)</h2>
+              <p>Buat akun EO baru, reset password, lihat detail kuota & subdomain, atau blokir/aktifkan akun.</p>
+            </div>
             {/* Filter Bar */}
-            <div style={{ display: 'flex', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
-              <div style={{
-                flex: 1,
-                minWidth: '240px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 14px',
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid var(--border-glass)',
-                borderRadius: 'var(--radius-md)'
-              }}>
-                <FiSearch size={16} color="var(--text-muted)" />
+            <div className="adm-filter-bar">
+              <div className="adm-search-box">
+                <FiSearch size={16} color="var(--text-tertiary)" />
                 <input
                   type="text"
                   placeholder="Cari nama bisnis, subdomain, atau email..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text-primary)', width: '100%', fontSize: '13px' }}
                 />
               </div>
 
-              <select
+              <GlassSelect
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                style={{
-                  padding: '10px 14px',
-                  background: 'var(--bg-secondary)',
-                  border: '1px solid var(--border-glass)',
-                  borderRadius: 'var(--radius-md)',
-                  color: 'var(--text-primary)',
-                  fontSize: '13px',
-                  outline: 'none'
-                }}
-              >
-                <option value="">Semua Status</option>
-                <option value="ACTIVE">ACTIVE</option>
-                <option value="PENDING_PROVISION">PENDING_PROVISION</option>
-                <option value="EXPIRED">EXPIRED</option>
-                <option value="BLOCKED_DEPOSIT">BLOCKED_DEPOSIT</option>
-              </select>
+                onChange={setStatusFilter}
+                options={[
+                  { value: '', label: 'Semua Status', dotColor: '#64748b' },
+                  { value: 'ACTIVE', label: 'ACTIVE', dotColor: '#22c55e' },
+                  { value: 'PENDING_PROVISION', label: 'PENDING_PROVISION', dotColor: '#eab308' },
+                  { value: 'EXPIRED', label: 'EXPIRED', dotColor: '#ef4444' },
+                  { value: 'BLOCKED_DEPOSIT', label: 'BLOCKED_DEPOSIT', dotColor: '#dc2626' },
+                ]}
+              />
 
               <button
                 type="button"
@@ -1094,130 +1153,141 @@ export default function AdminDashboard() {
             </div>
 
             {/* Tenants Table */}
-            <div className="glass-card" style={{ overflowX: 'auto', borderRadius: 'var(--radius-lg)' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
-                <thead>
-                  <tr style={{ background: 'rgba(255, 255, 255, 0.03)', borderBottom: '1px solid var(--border-glass)', color: 'var(--text-muted)' }}>
-                    <th style={{ padding: '14px 16px' }}>Tenant / Bisnis</th>
-                    <th style={{ padding: '14px 16px' }}>Subdomain</th>
-                    <th style={{ padding: '14px 16px' }}>Paket & Limit</th>
-                    <th style={{ padding: '14px 16px' }}>Status</th>
-                    <th style={{ padding: '14px 16px' }}>Deposit (P1)</th>
-                    <th style={{ padding: '14px 16px' }}>Masa Sewa</th>
-                    <th style={{ padding: '14px 16px' }}>Username</th>
-                    <th style={{ padding: '14px 16px' }}>Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredTenants.map((t) => (
-                    <tr key={t.tenant_id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                      <td style={{ padding: '14px 16px' }}>
-                        <strong>{t.business_name}</strong>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{t.email}</div>
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        {t.domain_name ? (
-                          <span style={{ color: 'var(--accent-primary)', fontFamily: 'monospace' }}>
-                            {t.domain_name}.lordaltren.in
-                          </span>
-                        ) : (
-                          <span style={{ color: '#eab308', fontStyle: 'italic' }}>Belum Diprovisi</span>
-                        )}
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        <span style={{
-                          padding: '2px 8px',
-                          borderRadius: '8px',
-                          background: t.package_id === 'PACKAGE_1' ? 'rgba(59, 130, 246, 0.15)' : t.package_id === 'PACKAGE_2' ? 'rgba(94, 173, 182, 0.15)' : 'rgba(155, 122, 240, 0.15)',
-                          color: t.package_id === 'PACKAGE_1' ? '#60a5fa' : t.package_id === 'PACKAGE_2' ? '#5eadb6' : '#c084fc',
-                          fontWeight: '600',
-                          fontSize: '11px'
-                        }}>
-                          {t.package_id} ({t.active_events_count || 0}/{t.max_event_limit} Event)
-                        </span>
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        <span style={{
-                          padding: '3px 8px',
-                          borderRadius: '6px',
-                          fontSize: '11px',
-                          fontWeight: '700',
-                          background: t.tenant_status === 'ACTIVE' ? 'rgba(34, 197, 94, 0.15)' : t.tenant_status === 'PENDING_PROVISION' ? 'rgba(234, 179, 8, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                          color: t.tenant_status === 'ACTIVE' ? '#22c55e' : t.tenant_status === 'PENDING_PROVISION' ? '#facc15' : '#ef4444'
-                        }}>
-                          {t.tenant_status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        {t.package_id === 'PACKAGE_1' ? (
-                          <span style={{ fontWeight: '600', color: parseFloat(t.current_deposit_balance) > 0 ? '#22c55e' : '#ef4444' }}>
-                            {formatCurrency(t.current_deposit_balance)}
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>Flat Monthly</span>
-                        )}
-                      </td>
-                      <td style={{ padding: '14px 16px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                        {t.rental_start_date && t.rental_end_date ? (
-                          `${new Date(t.rental_start_date).toLocaleDateString('id-ID')} — ${new Date(t.rental_end_date).toLocaleDateString('id-ID')}`
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td style={{ padding: '14px 16px', fontFamily: 'monospace', color: 'var(--text-secondary)' }}>
-                        {t.tenant_username || '—'}
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            className="btn-outline"
-                            onClick={() => openDetailModal(t)}
-                            style={{ padding: '6px 12px', fontSize: '11px' }}
-                          >
-                            Detail
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-outline"
-                            onClick={() => handleResetTenantPassword(t)}
-                            style={{ padding: '6px 12px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                            title="Reset Password Akun Tenant"
-                          >
-                            <FiKey size={12} /> Reset PW
-                          </button>
-                          {t.tenant_status === 'ACTIVE' ? (
-                            <button
-                              type="button"
-                              className="btn-outline"
-                              onClick={() => openBlockModal(t)}
-                              style={{ padding: '6px 12px', fontSize: '11px', color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.4)' }}
-                            >
-                              <FiLock size={12} /> Block
-                            </button>
-                          ) : (t.tenant_status === 'BLOCKED' || t.tenant_status === 'EXPIRED') ? (
-                            <button
-                              type="button"
-                              className="btn-outline"
-                              onClick={() => handleReactivate(t)}
-                              style={{ padding: '6px 12px', fontSize: '11px', color: '#22c55e', borderColor: 'rgba(34, 197, 94, 0.4)' }}
-                            >
-                              <FiCheck size={12} /> Aktifkan
-                            </button>
-                          ) : null}
-                        </div>
-                      </td>
+            <div className="adm-table-card">
+              <div className="adm-table-scroll">
+                <table className="adm-table">
+                  <thead>
+                    <tr>
+                      <th>Tenant / Bisnis</th>
+                      <th>Subdomain</th>
+                      <th>Paket & Limit</th>
+                      <th>Status</th>
+                      <th>Deposit (P1)</th>
+                      <th>Masa Sewa</th>
+                      <th>Username</th>
+                      <th style={{ textAlign: 'right' }}>Aksi</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {filteredTenants.length === 0 ? (
+                      <tr>
+                        <td colSpan={8}>
+                          <div className="adm-empty-state">
+                            <FiUsers size={34} style={{ opacity: 0.35 }} />
+                            <h4>Belum Ada Akun Tenant</h4>
+                            <p style={{ margin: 0, fontSize: '13px' }}>
+                              Klik <strong>"Buat Akun Tenant"</strong> di atas atau setujui pendaftar baru dari tab Pending Approvals.
+                            </p>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : filteredTenants.map((t) => {
+                      const initial = (t.business_name || 'E').trim().charAt(0).toUpperCase();
+                      const pkgClass = t.package_id === 'PACKAGE_1' ? 'adm-pkg-1' : t.package_id === 'PACKAGE_2' ? 'adm-pkg-2' : 'adm-pkg-3';
+                      const statusClass = t.tenant_status === 'ACTIVE' ? 'adm-st-active' : t.tenant_status === 'PENDING_PROVISION' ? 'adm-st-pending' : 'adm-st-danger';
+                      return (
+                        <tr key={t.tenant_id}>
+                          <td>
+                            <div className="adm-tenant-cell">
+                              <div className="adm-tenant-avatar">{initial}</div>
+                              <div>
+                                <span className="adm-tenant-name">{t.business_name}</span>
+                                <span className="adm-tenant-email">{t.email}</span>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            {t.domain_name ? (
+                              <span className="adm-subdomain-pill">
+                                <FiGlobe size={12} /> {t.domain_name}.lordaltren.in
+                              </span>
+                            ) : (
+                              <span style={{ color: '#d97706', fontStyle: 'italic', fontSize: '12px' }}>Belum Diprovisi</span>
+                            )}
+                          </td>
+                          <td>
+                            <span className={`adm-pkg-pill ${pkgClass}`}>
+                              {t.package_id} • {t.active_events_count || 0}/{t.max_event_limit} Event
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`adm-status-pill ${statusClass}`}>
+                              {t.tenant_status}
+                            </span>
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            {t.package_id === 'PACKAGE_1' ? (
+                              <span style={{ fontWeight: '700', color: parseFloat(t.current_deposit_balance) > 0 ? '#15803d' : '#dc2626' }}>
+                                {formatCurrency(t.current_deposit_balance)}
+                              </span>
+                            ) : (
+                              <span style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>Flat Monthly</span>
+                            )}
+                          </td>
+                          <td style={{ fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                            {t.rental_start_date && t.rental_end_date ? (
+                              `${new Date(t.rental_start_date).toLocaleDateString('id-ID')} — ${new Date(t.rental_end_date).toLocaleDateString('id-ID')}`
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                            {t.tenant_username || '—'}
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <div className="adm-actions-row">
+                              <button
+                                type="button"
+                                className="adm-btn-sm"
+                                onClick={() => openDetailModal(t)}
+                              >
+                                <FiEye size={12} /> Detail
+                              </button>
+                              <button
+                                type="button"
+                                className="adm-btn-sm"
+                                onClick={() => handleResetTenantPassword(t)}
+                                title="Reset Password Akun Tenant"
+                              >
+                                <FiKey size={12} /> Reset PW
+                              </button>
+                              {t.tenant_status === 'ACTIVE' ? (
+                                <button
+                                  type="button"
+                                  className="adm-btn-sm adm-btn-sm-danger"
+                                  onClick={() => openBlockModal(t)}
+                                >
+                                  <FiLock size={12} /> Block
+                                </button>
+                              ) : (t.tenant_status === 'BLOCKED' || t.tenant_status === 'EXPIRED') ? (
+                                <button
+                                  type="button"
+                                  className="adm-btn-sm adm-btn-sm-success"
+                                  onClick={() => handleReactivate(t)}
+                                >
+                                  <FiCheck size={12} /> Aktifkan
+                                </button>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
 
-        {/* TAB 3: Package Tiers Definition Overview */}
+        {/* MODULE 4: Package Tiers Definition Overview */}
         {activeTab === 'packages' && (
-          <div className="animate-fadeInUp" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
+          <div className="animate-fadeInUp">
+            <div className="adm-module-head">
+              <h2>Paket & Limit Aturan SaaS</h2>
+              <p>Konfigurasi paket langganan, batas kuota event, dan skema potongan biaya platform.</p>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
             {/* PACKAGE_1 */}
             <div className="glass-card" style={{ padding: '24px', borderTop: '4px solid #3b82f6' }}>
               <span style={{ color: '#60a5fa', fontSize: '12px', fontWeight: '700' }}>TIER 1</span>
@@ -1256,55 +1326,171 @@ export default function AdminDashboard() {
                 <li><strong>Fitur:</strong> Priority support, multi-staff scanner, unlimited kuota</li>
               </ul>
             </div>
+            </div>
           </div>
         )}
+
+        {/* MODULE 5: Riwayat Aktivitas Platform (History Log) */}
+        {activeTab === 'history' && (() => {
+          const filterOptions = [
+            { key: 'ALL', label: 'Semua Aktivitas' },
+            { key: 'REGISTRATION', label: 'Registrasi EO' },
+            { key: 'PROVISION', label: 'Approval / Provisi' },
+            { key: 'BLOCK', label: 'Pemblokiran' },
+            { key: 'EVENT', label: 'Event Diterbitkan' },
+            { key: 'CHECKIN', label: 'Check-In Gate' },
+          ];
+          const q = historySearch.trim().toLowerCase();
+          const filteredLogs = historyLogs.filter((item) => {
+            if (historyFilter !== 'ALL' && item.type !== historyFilter) return false;
+            if (!q) return true;
+            return `${item.title} ${item.detail} ${item.actor} ${item.status}`.toLowerCase().includes(q);
+          });
+
+          const renderTypeIcon = (type) => {
+            if (type === 'PROVISION') return <FiShield size={16} />;
+            if (type === 'BLOCK') return <FiLock size={16} />;
+            if (type === 'EVENT') return <FiCalendar size={16} />;
+            if (type === 'CHECKIN') return <FiCheckCircle size={16} />;
+            return <FiUserPlus size={16} />;
+          };
+
+          return (
+            <div className="animate-fadeInUp">
+              <div className="adm-module-head">
+                <h2>Riwayat Aktivitas Platform</h2>
+                <p>Catatan kronologis pendaftaran EO, persetujuan akun, pemblokiran, penerbitan event, dan check-in tiket.</p>
+              </div>
+
+              {/* Filter Bar */}
+              <div className="adm-history-toolbar">
+                <div className="adm-history-pills">
+                  {filterOptions.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      className={`adm-history-pill ${historyFilter === opt.key ? 'active' : ''}`}
+                      onClick={() => setHistoryFilter(opt.key)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="adm-history-search">
+                  <FiSearch size={14} />
+                  <input
+                    type="text"
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                    placeholder="Cari nama EO, event, atau status..."
+                  />
+                </div>
+              </div>
+
+              {/* Timeline List */}
+              {filteredLogs.length === 0 ? (
+                <div className="adm-card adm-empty-state">
+                  <FiFileText size={32} style={{ color: 'var(--accent-primary)', opacity: 0.7 }} />
+                  <h4>Belum ada riwayat aktivitas</h4>
+                  <p style={{ fontSize: '13px', margin: 0 }}>
+                    {historyFilter !== 'ALL' || historySearch
+                      ? 'Tidak ada catatan yang cocok dengan filter saat ini.'
+                      : 'Aktivitas registrasi, approval, dan event akan otomatis tercatat di sini.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="adm-history-list">
+                  {filteredLogs.map((item) => (
+                    <div key={item.id} className="adm-history-item">
+                      <div className={`adm-history-ico type-${(item.type || '').toLowerCase()}`}>
+                        {renderTypeIcon(item.type)}
+                      </div>
+                      <div className="adm-history-body">
+                        <div className="adm-history-top">
+                          <strong>{item.title}</strong>
+                          <span className={`adm-st-badge ${
+                            item.status === 'ACTIVE' || item.status === 'AKTIF' || item.status === 'USED'
+                              ? 'adm-st-active'
+                              : item.status === 'BLOCKED' || item.status === 'NONAKTIF'
+                              ? 'adm-st-danger'
+                              : 'adm-st-pending'
+                          }`}>
+                            {String(item.status || '').replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                        <p className="adm-history-detail">{item.detail}</p>
+                        <div className="adm-history-meta">
+                          <span><FiClock size={11} /> {item.timestamp ? new Date(item.timestamp).toLocaleString('id-ID') : '—'}</span>
+                          <span>Pelaku: <strong>{item.actor || 'Sistem'}</strong></span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </main>
 
       {/* ===== PROVISIONING MODAL ===== */}
       {provisionModal && selectedApplicant && (
         <div className="calc-modal-overlay" onClick={() => setProvisionModal(false)}>
-          <div className="calc-modal glass-card-strong animate-fadeInUp" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '540px' }}>
-            <button className="calc-modal-close" onClick={() => setProvisionModal(false)}>✕</button>
+          <div className="calc-modal adm-eo-modal animate-fadeInUp" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '580px' }}>
+            <button type="button" className="calc-modal-close" onClick={() => setProvisionModal(false)} aria-label="Tutup">✕</button>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-              <div style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '12px',
-                background: 'rgba(94, 173, 182, 0.15)',
-                color: 'var(--accent-primary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
-                <FiShield size={24} />
+            <div className="adm-eo-header" style={{ marginBottom: '18px' }}>
+              <div className="adm-eo-avatar" style={{ width: '48px', height: '48px', borderRadius: '16px' }}>
+                <FiShield size={22} />
               </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '700' }}>Setujui Pendaftaran EO</h3>
-                <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)' }}>
-                  Backend otomatis membuat username @ordaldalam.in + password acak, lalu mengirim email approval ke {selectedApplicant.email}
+              <div className="adm-eo-head-text">
+                <h3 style={{ margin: '0 0 3px', fontSize: '19px', fontWeight: '800', color: 'var(--text-primary)' }}>
+                  Setujui Pendaftaran EO
+                </h3>
+                <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                  Kredensial <strong>@ordaldalam.in</strong> &amp; password sementara akan dibuat lalu dikirim otomatis ke <strong>{selectedApplicant.email}</strong>.
                 </p>
               </div>
             </div>
 
-            {/* Applicant Summary */}
-            <div style={{
-              background: 'rgba(255, 255, 255, 0.03)',
-              border: '1px solid var(--border-glass)',
-              borderRadius: 'var(--radius-md)',
-              padding: '12px 16px',
-              fontSize: '12px',
-              marginBottom: '20px',
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '8px'
-            }}>
-              <div>Pemesan: <strong>{selectedApplicant.business_name}</strong></div>
-              <div>Paket: <strong>{selectedApplicant.package_id}</strong></div>
-              <div>Email: <strong>{selectedApplicant.email}</strong></div>
-              <div>WhatsApp: <strong>{selectedApplicant.whatsapp_number}</strong></div>
-              <div>Durasi Sewa: <strong>{selectedApplicant.rental_days_bought} Hari</strong></div>
-              <div>Total Bayar: <strong style={{ color: 'var(--accent-primary)' }}>{formatCurrency(selectedApplicant.amount_paid)}</strong></div>
+            {/* Applicant Summary Grid */}
+            <div className="adm-eo-grid" style={{ marginBottom: '16px' }}>
+              <div className="adm-eo-field">
+                <div>
+                  <label>Pemesan / EO</label>
+                  <strong>{selectedApplicant.business_name}</strong>
+                </div>
+              </div>
+              <div className="adm-eo-field">
+                <div>
+                  <label>Paket</label>
+                  <strong>{selectedApplicant.package_id}</strong>
+                </div>
+              </div>
+              <div className="adm-eo-field">
+                <div>
+                  <label>Email</label>
+                  <strong>{selectedApplicant.email}</strong>
+                </div>
+              </div>
+              <div className="adm-eo-field">
+                <div>
+                  <label>WhatsApp</label>
+                  <strong>{selectedApplicant.whatsapp_number}</strong>
+                </div>
+              </div>
+              <div className="adm-eo-field">
+                <div>
+                  <label>Durasi Sewa</label>
+                  <strong>{selectedApplicant.rental_days_bought} Hari</strong>
+                </div>
+              </div>
+              <div className="adm-eo-field">
+                <div>
+                  <label>Total Bayar</label>
+                  <strong style={{ color: 'var(--accent-primary)' }}>{formatCurrency(selectedApplicant.amount_paid)}</strong>
+                </div>
+              </div>
             </div>
 
             {provisionError && (
@@ -1320,7 +1506,7 @@ export default function AdminDashboard() {
               </div>
             )}
 
-            <form onSubmit={handleProvisionSubmit}>
+            <form onSubmit={handleProvisionSubmit} style={{ textAlign: 'left' }}>
               <div style={{
                 background: 'rgba(34, 197, 94, 0.08)',
                 border: '1px solid rgba(34, 197, 94, 0.25)',
@@ -1360,7 +1546,7 @@ export default function AdminDashboard() {
                     type="text"
                     value={subdomainInput}
                     onChange={(e) => setSubdomainInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                    placeholder="budi"
+                    placeholder="namaeo"
                     required
                     style={{
                       flex: 1,
@@ -1373,14 +1559,14 @@ export default function AdminDashboard() {
                       fontSize: '14px'
                     }}
                   />
-                  <span style={{ padding: '10px 14px', background: 'rgba(255, 255, 255, 0.06)', color: 'var(--text-muted)', fontSize: '13px' }}>
+                  <span style={{ padding: '10px 14px', background: 'rgba(94, 173, 182, 0.08)', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '600' }}>
                     .lordaltren.in
                   </span>
                 </div>
               </div>
 
               {/* Username Input */}
-              <div style={{ marginBottom: '16px' }}>
+              <div style={{ marginBottom: '14px' }}>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   Username Login Tenant
                 </label>
@@ -1388,15 +1574,15 @@ export default function AdminDashboard() {
                   display: 'flex',
                   alignItems: 'center',
                   padding: '10px 14px',
-                  background: 'rgba(255, 255, 255, 0.04)',
+                  background: 'rgba(255, 255, 255, 0.55)',
                   border: '1px solid var(--border-glass)',
-                  borderRadius: 'var(--radius-md)'
+                  borderRadius: '14px'
                 }}>
                   <input
                     type="text"
                     value={usernameInput}
                     onChange={(e) => setUsernameInput(e.target.value)}
-                    placeholder="budi_events"
+                    placeholder="nama_eo"
                     required
                     style={{ flex: 1, background: 'none', border: 'none', outline: 'none', color: 'var(--text-primary)', fontSize: '14px' }}
                   />
@@ -1404,8 +1590,8 @@ export default function AdminDashboard() {
               </div>
 
               {/* Password Input */}
-              <div style={{ marginBottom: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+              <div style={{ marginBottom: '14px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                   <label style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)' }}>
                     Password Sementara
                   </label>
@@ -1417,32 +1603,42 @@ export default function AdminDashboard() {
                       for (let i = 0; i < 6; i++) randStr += chars.charAt(Math.floor(Math.random() * chars.length));
                       setPasswordInput(`Pass@${randStr}`);
                     }}
-                    style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', fontSize: '11px', cursor: 'pointer' }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--accent-primary)',
+                      fontSize: '11.5px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
                   >
-                    🎲 Acak Ulang Password
+                    <FiRefreshCw size={12} /> Acak Ulang Password
                   </button>
                 </div>
                 <div style={{
                   display: 'flex',
                   alignItems: 'center',
                   padding: '10px 14px',
-                  background: 'rgba(255, 255, 255, 0.04)',
+                  background: 'rgba(255, 255, 255, 0.55)',
                   border: '1px solid var(--border-glass)',
-                  borderRadius: 'var(--radius-md)'
+                  borderRadius: '14px'
                 }}>
                   <input
                     type="text"
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
-                    placeholder="Temporary Password"
+                    placeholder="Password sementara"
                     required
-                    style={{ flex: 1, background: 'none', border: 'none', outline: 'none', color: '#60a5fa', fontWeight: 'bold', fontSize: '14px', fontFamily: 'monospace' }}
+                    style={{ flex: 1, background: 'none', border: 'none', outline: 'none', color: 'var(--accent-primary)', fontWeight: '700', fontSize: '14px', fontFamily: 'monospace' }}
                   />
                 </div>
               </div>
 
               {/* Custom Domain (Optional) */}
-              <div style={{ marginBottom: '24px' }}>
+              <div style={{ marginBottom: '20px' }}>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   Custom Domain Pribadi (Opsional)
                 </label>
@@ -1450,26 +1646,26 @@ export default function AdminDashboard() {
                   display: 'flex',
                   alignItems: 'center',
                   padding: '10px 14px',
-                  background: 'rgba(255, 255, 255, 0.04)',
+                  background: 'rgba(255, 255, 255, 0.55)',
                   border: '1px solid var(--border-glass)',
-                  borderRadius: 'var(--radius-md)'
+                  borderRadius: '14px'
                 }}>
                   <input
                     type="text"
                     value={customDomainInput}
                     onChange={(e) => setCustomDomainInput(e.target.value)}
-                    placeholder="contoh: tiket.budifest.com"
+                    placeholder="contoh: tiket.namaevent.com"
                     style={{ flex: 1, background: 'none', border: 'none', outline: 'none', color: 'var(--text-primary)', fontSize: '13px' }}
                   />
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '12px' }}>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <button
                   type="button"
-                  className="btn-outline"
+                  className="adm-pending-btn-detail"
                   onClick={() => setProvisionModal(false)}
-                  style={{ flex: 1 }}
+                  style={{ flex: 1, height: '44px', justifyContent: 'center' }}
                 >
                   Batal
                 </button>
@@ -1477,20 +1673,20 @@ export default function AdminDashboard() {
                   type="submit"
                   className="btn-primary"
                   disabled={isProvisioning}
-                  style={{ flex: 1.5, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}
+                  style={{ flex: 1.5, height: '44px', borderRadius: '999px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}
                 >
-                  {isProvisioning ? 'Memproses...' : <><FiCheck size={16} /> Setujui & Buat Akun Otomatis</>}
+                  {isProvisioning ? 'Memproses...' : <><FiCheck size={16} /> Setujui &amp; Buat Akun</>}
                 </button>
               </div>
               </>
               )}
               {!manualMode && (
-                <div style={{ display: 'flex', gap: '12px' }}>
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                   <button
                     type="button"
-                    className="btn-outline"
+                    className="adm-pending-btn-detail"
                     onClick={() => setProvisionModal(false)}
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, height: '44px', justifyContent: 'center' }}
                   >
                     Batal
                   </button>
@@ -1498,9 +1694,9 @@ export default function AdminDashboard() {
                     type="submit"
                     className="btn-primary"
                     disabled={isProvisioning}
-                    style={{ flex: 1.5, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}
+                    style={{ flex: 1.5, height: '44px', borderRadius: '999px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}
                   >
-                    {isProvisioning ? 'Memproses...' : <><FiCheck size={16} /> Setujui & Buat Akun Otomatis</>}
+                    {isProvisioning ? 'Memproses...' : <><FiCheck size={16} /> Setujui &amp; Buat Akun Otomatis</>}
                   </button>
                 </div>
               )}
@@ -1597,47 +1793,46 @@ export default function AdminDashboard() {
             </div>
 
             {/* Action Buttons */}
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
               <a
                 href={dispatchData?.dispatch?.wa_click_link}
                 target="_blank"
                 rel="noreferrer"
                 className="btn-primary"
                 style={{
-                  flex: 1.4,
-                  minWidth: '220px',
-                  display: 'flex',
+                  flex: 1.35,
+                  minWidth: '210px',
+                  height: '44px',
+                  borderRadius: '999px',
+                  display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
-                  background: '#25D366',
+                  background: 'linear-gradient(135deg, #25D366 0%, #16a34a 100%)',
                   color: '#ffffff',
                   textDecoration: 'none',
-                  padding: '12px'
+                  padding: '0 20px',
+                  fontSize: '13.5px',
+                  fontWeight: '700',
+                  boxShadow: '0 8px 20px rgba(37, 211, 102, 0.28)'
                 }}
               >
-                <FiSend size={16} /> Kirim via WhatsApp (wa.me)
+                <FiSend size={15} /> Kirim via WhatsApp
               </a>
 
               <button
                 type="button"
-                className="btn-outline"
+                className="adm-pending-btn-detail"
                 onClick={copyDispatchMessage}
-                style={{ flex: 1, minWidth: '160px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-              >
-                {copied ? <><FiCheck size={16} color="#22c55e" /> Tersalin!</> : <><FiCopy size={16} /> Salin Pesan</>}
-              </button>
-
-              <button
-                type="button"
-                className="btn-outline"
-                onClick={() => {
-                  setDispatchModal(false);
-                  navigate('/login');
+                style={{
+                  flex: 1,
+                  minWidth: '150px',
+                  height: '44px',
+                  justifyContent: 'center',
+                  ...(copied ? { borderColor: '#16a34a', color: '#16a34a', background: 'rgba(22, 163, 74, 0.1)' } : {})
                 }}
-                style={{ width: '100%', marginTop: '4px', textAlign: 'center' }}
               >
-                Uji Coba Login dengan Kredensial Ini →
+                {copied ? <><FiCheck size={15} /> Pesan Tersalin!</> : <><FiCopy size={15} /> Salin Pesan</>}
               </button>
             </div>
           </div>
@@ -1647,9 +1842,9 @@ export default function AdminDashboard() {
       {/* ===== REJECT MODAL ===== */}
       {rejectModal && selectedApplicant && (
         <div className="calc-modal-overlay" onClick={() => setRejectModal(false)}>
-          <div className="calc-modal glass-card-strong animate-fadeInUp" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '460px' }}>
-            <button className="calc-modal-close" onClick={() => setRejectModal(false)}>✕</button>
-            <h3 style={{ margin: '0 0 6px', fontSize: '17px', fontWeight: '700' }}>Tolak Pendaftaran</h3>
+          <div className="calc-modal adm-eo-modal animate-fadeInUp" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+            <button type="button" className="calc-modal-close" onClick={() => setRejectModal(false)}>✕</button>
+            <h3 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: '800' }}>Tolak Pendaftaran</h3>
             <p style={{ margin: '0 0 16px', fontSize: '12px', color: 'var(--text-muted)' }}>
               {selectedApplicant.business_name} ({selectedApplicant.email}) — kredensial tidak akan dibuat.
             </p>
@@ -1683,49 +1878,159 @@ export default function AdminDashboard() {
       {/* ===== EO DETAIL MODAL ===== */}
       {detailModal && (
         <div className="calc-modal-overlay" onClick={() => setDetailModal(false)}>
-          <div className="calc-modal glass-card-strong animate-fadeInUp" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '640px', maxHeight: '85vh', overflowY: 'auto' }}>
-            <button className="calc-modal-close" onClick={() => setDetailModal(false)}>✕</button>
-            <h3 style={{ margin: '0 0 16px', fontSize: '18px', fontWeight: '700' }}>Detail EO</h3>
-            {detailLoading && <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Memuat...</p>}
-            {detailData && !detailLoading && detailData.error && (
-              <p style={{ fontSize: '13px', color: '#f87171' }}>{detailData.error}</p>
+          <div className="calc-modal adm-eo-modal animate-fadeInUp" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="calc-modal-close" onClick={() => setDetailModal(false)} aria-label="Tutup">✕</button>
+
+            {detailLoading && (
+              <div className="adm-eo-loading">
+                <div className="adm-eo-spinner" />
+                <span>Memuat profil Event Organizer...</span>
+              </div>
             )}
+
+            {detailData && !detailLoading && detailData.error && (
+              <div className="adm-eo-error">
+                <FiAlertTriangle size={20} />
+                <span>{detailData.error}</span>
+              </div>
+            )}
+
             {detailData && !detailLoading && !detailData.error && (
-              <div style={{ fontSize: '13px', lineHeight: 1.9 }}>
-                <h4 style={{ margin: '0 0 8px', fontSize: '13px', color: 'var(--accent-primary)' }}>IDENTITAS EO</h4>
-                <div>Nama Lengkap: <strong>{detailData.contact_name || '—'}</strong></div>
-                <div>Nama Perusahaan / EO: <strong>{detailData.business_name}</strong></div>
-                <div>Email: <strong>{detailData.email}</strong></div>
-                <div>WhatsApp: <strong>{detailData.whatsapp_number || '—'}</strong></div>
-                <div>Username: <strong style={{ fontFamily: 'monospace' }}>{detailData.tenant_username || 'Belum diprovisi'}</strong></div>
-                <div>Status: <strong>{detailData.tenant_status}</strong></div>
-                <div>Registrasi: <strong>{detailData.registered_at ? new Date(detailData.registered_at).toLocaleString('id-ID') : '—'}</strong></div>
-                <div>Approval: <strong>{detailData.approved_at ? new Date(detailData.approved_at).toLocaleString('id-ID') : '—'}</strong></div>
-                <div>Email approval: <strong>{detailData.email_delivery_status || '—'}</strong>
-                  {detailData.email_delivery_error && <span style={{ color: 'var(--text-muted)' }}> ({detailData.email_delivery_error})</span>}
+              <div className="adm-eo-sheet">
+                {/* Profile Header */}
+                <div className="adm-eo-header">
+                  <div className="adm-eo-avatar">
+                    {(detailData.business_name || 'EO').substring(0, 2).toUpperCase()}
+                  </div>
+                  <div className="adm-eo-head-text">
+                    <div className="adm-eo-head-row">
+                      <h3>{detailData.business_name}</h3>
+                      <span className={`adm-st-badge ${
+                        detailData.tenant_status === 'ACTIVE'
+                          ? 'adm-st-active'
+                          : detailData.tenant_status === 'BLOCKED'
+                          ? 'adm-st-danger'
+                          : 'adm-st-pending'
+                      }`}>
+                        {String(detailData.tenant_status || '').replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <p>PIC / Penanggung Jawab: <strong>{detailData.contact_name || '—'}</strong></p>
+                  </div>
                 </div>
+
+                {/* Activity KPI Strip */}
+                <div className="adm-eo-kpis">
+                  <div className="adm-eo-kpi">
+                    <span>Total Event</span>
+                    <strong>{detailData.total_events ?? 0}</strong>
+                    <small>{detailData.active_events ?? 0} aktif · {detailData.inactive_events ?? 0} nonaktif</small>
+                  </div>
+                  <div className="adm-eo-kpi">
+                    <span>Order PAID</span>
+                    <strong>{detailData.paid_orders ?? 0}</strong>
+                    <small>Transaksi lunas</small>
+                  </div>
+                  <div className="adm-eo-kpi">
+                    <span>Tiket Terjual</span>
+                    <strong>{detailData.tickets_sold ?? 0}</strong>
+                    <small>Total diterbitkan</small>
+                  </div>
+                </div>
+
+                {/* Identity Grid */}
+                <div className="adm-eo-sec-label">Identitas &amp; Kredensial EO</div>
+                <div className="adm-eo-grid">
+                  <a href={`mailto:${detailData.email}`} className="adm-eo-field adm-eo-field-link">
+                    <div className="adm-eo-field-ico"><FiMail size={15} /></div>
+                    <div>
+                      <label>Email</label>
+                      <strong>{detailData.email || '—'}</strong>
+                    </div>
+                  </a>
+
+                  <a
+                    href={detailData.whatsapp_number ? `https://wa.me/${String(detailData.whatsapp_number).replace(/\D/g, '').replace(/^0/, '62')}` : '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="adm-eo-field adm-eo-field-link"
+                  >
+                    <div className="adm-eo-field-ico"><FiPhone size={15} /></div>
+                    <div>
+                      <label>WhatsApp</label>
+                      <strong>{detailData.whatsapp_number || '—'}</strong>
+                    </div>
+                  </a>
+
+                  <div className="adm-eo-field">
+                    <div className="adm-eo-field-ico"><FiKey size={15} /></div>
+                    <div>
+                      <label>Username Portal</label>
+                      <strong className="mono">{detailData.tenant_username || 'Belum diprovisi'}</strong>
+                    </div>
+                  </div>
+
+                  <div className="adm-eo-field">
+                    <div className="adm-eo-field-ico"><FiCalendar size={15} /></div>
+                    <div>
+                      <label>Tanggal Registrasi</label>
+                      <strong>{detailData.registered_at ? new Date(detailData.registered_at).toLocaleString('id-ID') : '—'}</strong>
+                    </div>
+                  </div>
+
+                  <div className="adm-eo-field">
+                    <div className="adm-eo-field-ico"><FiCheckCircle size={15} /></div>
+                    <div>
+                      <label>Approval &amp; Email</label>
+                      <strong>
+                        {detailData.approved_at ? new Date(detailData.approved_at).toLocaleString('id-ID') : 'Menunggu'}
+                        {detailData.email_delivery_status ? ` · ${detailData.email_delivery_status}` : ''}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="adm-eo-field">
+                    <div className="adm-eo-field-ico"><FiClock size={15} /></div>
+                    <div>
+                      <label>Login Terakhir</label>
+                      <strong>{detailData.last_login_at ? new Date(detailData.last_login_at).toLocaleString('id-ID') : 'Belum pernah'}</strong>
+                    </div>
+                  </div>
+                </div>
+
                 {detailData.tenant_status === 'BLOCKED' && (
-                  <>
-                    <div>Diblokir oleh: <strong>{detailData.blocked_by_username || detailData.blocked_by || '—'}</strong></div>
-                    <div>Waktu block: <strong>{detailData.blocked_at ? new Date(detailData.blocked_at).toLocaleString('id-ID') : '—'}</strong></div>
-                    <div>Alasan: <strong>{detailData.block_reason || '—'}</strong></div>
-                    {detailData.block_note && <div>Catatan: <strong>{detailData.block_note}</strong></div>}
-                  </>
+                  <div className="adm-eo-block-box">
+                    <div className="adm-eo-block-title"><FiLock size={14} /> Informasi Pemblokiran</div>
+                    <p>Diblokir oleh <strong>{detailData.blocked_by_username || detailData.blocked_by || '—'}</strong> pada {detailData.blocked_at ? new Date(detailData.blocked_at).toLocaleString('id-ID') : '—'}</p>
+                    <p>Alasan: <strong>{detailData.block_reason || '—'}</strong></p>
+                    {detailData.block_note && <p>Catatan: {detailData.block_note}</p>}
+                  </div>
                 )}
-                <h4 style={{ margin: '16px 0 8px', fontSize: '13px', color: 'var(--accent-primary)' }}>AKTIVITAS EO</h4>
-                <div>Total event dibuat: <strong>{detailData.total_events}</strong> (aktif: {detailData.active_events}, nonaktif: {detailData.inactive_events})</div>
-                <div>Order PAID: <strong>{detailData.paid_orders}</strong> — Tiket terjual: <strong>{detailData.tickets_sold}</strong></div>
-                <div>Last login: <strong>{detailData.last_login_at ? new Date(detailData.last_login_at).toLocaleString('id-ID') : 'Belum pernah'}</strong></div>
+
                 {detailData.recent_events && detailData.recent_events.length > 0 && (
                   <>
-                    <h4 style={{ margin: '16px 0 8px', fontSize: '13px', color: 'var(--accent-primary)' }}>EVENT TERBARU</h4>
-                    {detailData.recent_events.map((ev) => (
-                      <div key={ev.event_id} style={{ padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                        {ev.event_name} — {ev.is_active ? 'Aktif' : 'Nonaktif'} ({ev.tier_count} tier)
-                      </div>
-                    ))}
+                    <div className="adm-eo-sec-label" style={{ marginTop: 18 }}>Event Terbaru</div>
+                    <div className="adm-eo-events">
+                      {detailData.recent_events.map((ev) => (
+                        <div key={ev.event_id} className="adm-eo-event-row">
+                          <div>
+                            <strong>{ev.event_name}</strong>
+                            <span>{ev.tier_count} kategori tiket</span>
+                          </div>
+                          <span className={`adm-st-badge ${ev.is_active ? 'adm-st-active' : 'adm-st-danger'}`}>
+                            {ev.is_active ? 'Aktif' : 'Nonaktif'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </>
                 )}
+
+                <div className="adm-eo-footer">
+                  <button type="button" className="adm-pending-btn-detail" onClick={() => setDetailModal(false)}>
+                    Tutup
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1735,9 +2040,9 @@ export default function AdminDashboard() {
       {/* ===== BLOCK MODAL ===== */}
       {blockModal && blockTarget && (
         <div className="calc-modal-overlay" onClick={() => setBlockModal(false)}>
-          <div className="calc-modal glass-card-strong animate-fadeInUp" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '460px' }}>
-            <button className="calc-modal-close" onClick={() => setBlockModal(false)}>✕</button>
-            <h3 style={{ margin: '0 0 6px', fontSize: '17px', fontWeight: '700' }}>Blokir EO</h3>
+          <div className="calc-modal adm-eo-modal animate-fadeInUp" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+            <button type="button" className="calc-modal-close" onClick={() => setBlockModal(false)}>✕</button>
+            <h3 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: '800' }}>Blokir EO</h3>
             <p style={{ margin: '0 0 16px', fontSize: '12px', color: 'var(--text-muted)' }}>
               {blockTarget.business_name} ({blockTarget.email}) — login & semua aktivitas backend dihentikan. Data tidak dihapus.
             </p>
@@ -1933,15 +2238,16 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Paket Layanan</label>
-                  <select
+                  <GlassSelect
+                    fullWidth
                     value={newTenantForm.package_id}
-                    onChange={(e) => setNewTenantForm({ ...newTenantForm, package_id: e.target.value })}
-                    style={{ width: '100%', padding: '10px 12px', background: 'var(--bg-primary)', border: '1px solid var(--border-glass)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '13px' }}
-                  >
-                    <option value="PACKAGE_1">Paket 1 (Standard - Max 2 Event)</option>
-                    <option value="PACKAGE_2">Paket 2 (Pro - Max 6 Event)</option>
-                    <option value="PACKAGE_3">Paket 3 (Enterprise - Max 10 Event)</option>
-                  </select>
+                    onChange={(val) => setNewTenantForm({ ...newTenantForm, package_id: val })}
+                    options={[
+                      { value: 'PACKAGE_1', label: 'Paket 1 (Standard - Max 2 Event)', dotColor: '#5eadb6' },
+                      { value: 'PACKAGE_2', label: 'Paket 2 (Pro - Max 6 Event)', dotColor: '#3d8a93' },
+                      { value: 'PACKAGE_3', label: 'Paket 3 (Enterprise - Max 10 Event)', dotColor: '#8b9cf7' },
+                    ]}
+                  />
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -2010,6 +2316,7 @@ export default function AdminDashboard() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

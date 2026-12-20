@@ -5,10 +5,12 @@ import {
   FiArrowRight, FiTag, FiAlertCircle, FiShare2, FiDownload
 } from 'react-icons/fi';
 import api from '../../services/api';
+import { useUiFeedback } from '../../context/UiFeedbackContext';
 
 export default function PublicTicketPortal() {
   const { eventId } = useParams();
   const navigate = useNavigate();
+  const { showToast } = useUiFeedback();
   const [event, setEvent] = useState(null);
   const [tiers, setTiers] = useState([]);
   const [selectedTier, setSelectedTier] = useState(null);
@@ -230,7 +232,7 @@ export default function PublicTicketPortal() {
 
       setRefundResult(res.data.data);
     } catch (err) {
-      alert(err.response?.data?.message || 'Gagal mengajukan refund');
+      showToast(err.response?.data?.message || 'Gagal mengajukan refund', 'error');
     } finally {
       setRefundSubmitting(false);
     }
@@ -270,13 +272,8 @@ export default function PublicTicketPortal() {
         <Link to="/" style={{ textDecoration: 'none', color: 'inherit', fontWeight: '800', fontSize: '18px' }}>
           L'OrdalTre<span className="gradient-text">.in</span>
         </Link>
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <Link to="/login" className="btn-outline" style={{ padding: '6px 14px', fontSize: '12px' }}>
-            Portal EO
-          </Link>
-          <Link to="/admin/login" className="btn-outline" style={{ padding: '6px 14px', fontSize: '12px' }}>
-            Super Admin
-          </Link>
+        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+          Portal Pembelian Tiket Resmi
         </div>
       </header>
 

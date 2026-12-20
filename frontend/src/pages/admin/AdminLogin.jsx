@@ -31,11 +31,6 @@ export default function AdminLogin() {
     }
   };
 
-  const handleQuickDemo = () => {
-    setUsername('superadmin');
-    setPassword('admin123');
-  };
-
   return (
     <div style={{
       minHeight: '100vh',
@@ -169,25 +164,6 @@ export default function AdminLogin() {
             {loading ? 'Memverifikasi...' : <>Masuk ke Admin Portal <FiArrowRight size={16} /></>}
           </button>
         </form>
-
-        {/* Demo Quick Fill */}
-        <div style={{ marginTop: '20px', textAlign: 'center' }}>
-          <button
-            type="button"
-            onClick={handleQuickDemo}
-            style={{
-              background: 'none',
-              border: '1px dashed var(--border-glass)',
-              borderRadius: 'var(--radius-md)',
-              padding: '8px 14px',
-              color: 'var(--accent-primary)',
-              fontSize: '12px',
-              cursor: 'pointer'
-            }}
-          >
-            ⚡ Isi Kredensial Demo (superadmin / admin123)
-          </button>
-        </div>
 
         <div style={{ marginTop: '24px', textAlign: 'center' }}>
           <a

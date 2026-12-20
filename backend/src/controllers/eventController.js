@@ -35,7 +35,7 @@ const getEvents = async (req, res) => {
              COALESCE(SUM(tt.total_quota - tt.available_quota), 0) as sold_tickets
       FROM event e
       LEFT JOIN ticket_tier tt ON e.event_id = tt.event_id
-      WHERE e.tenant_id = ?
+      WHERE e.tenant_id = ? AND e.is_active = 1
       GROUP BY e.event_id
       ORDER BY e.created_at DESC
     `, [tenantId]);
@@ -44,7 +44,10 @@ const getEvents = async (req, res) => {
     // event_used = lifetime quota consumed (source of truth); active count is
     // display-only and NEVER gates creation (RULE 1/2).
     const [tenantInfo] = await pool.query(
-      'SELECT package_id, max_event_limit, event_used FROM tenant WHERE tenant_id = ?',
+      `SELECT t.package_id, t.max_event_limit, t.event_used, tb.rental_end_date
+       FROM tenant t
+       LEFT JOIN tenant_billing tb ON t.tenant_id = tb.tenant_id
+       WHERE t.tenant_id = ?`,
       [tenantId]
     );
 
@@ -72,17 +75,23 @@ const createEvent = async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const { tenantId } = req.params;
-    const { event_name, category, description, event_images, event_date, venue_name, venue_coordinates } = req.body;
+    const { event_name, category, description, event_images, event_date, event_end_date, venue_name, venue_coordinates } = req.body;
 
     if (!event_name) {
       return res.status(400).json({ success: false, message: 'Nama event wajib diisi' });
+    }
+    if (event_date && event_end_date && new Date(event_end_date).getTime() <= new Date(event_date).getTime()) {
+      return res.status(400).json({ success: false, message: 'Tanggal & jam berakhir harus setelah waktu mulai acara' });
     }
 
     await conn.beginTransaction();
 
     // Lock tenant row so concurrent creates serialize on quota.
     const [tenantRows] = await conn.query(
-      'SELECT tenant_id, package_id, max_event_limit, event_used FROM tenant WHERE tenant_id = ? FOR UPDATE',
+      `SELECT t.tenant_id, t.package_id, t.max_event_limit, t.event_used, tb.rental_end_date
+       FROM tenant t
+       LEFT JOIN tenant_billing tb ON t.tenant_id = tb.tenant_id
+       WHERE t.tenant_id = ? FOR UPDATE`,
       [tenantId]
     );
     if (tenantRows.length === 0) {
@@ -90,6 +99,30 @@ const createEvent = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Tenant tidak ditemukan' });
     }
     const tenant = tenantRows[0];
+
+    // Enforce rental_end_date limit: event start/end date cannot exceed tenant's active rental period
+    if (tenant.rental_end_date) {
+      const rentalEndMs = new Date(tenant.rental_end_date).getTime();
+      const rentalEndLabel = new Date(tenant.rental_end_date).toLocaleString('id-ID', {
+        day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+      if (event_end_date && new Date(event_end_date).getTime() > rentalEndMs) {
+        await conn.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'EXCEEDS_RENTAL_END_DATE',
+          message: `Tanggal berakhir acara tidak boleh melebihi batas masa sewa Anda (${rentalEndLabel} WIB).`
+        });
+      }
+      if (event_date && new Date(event_date).getTime() > rentalEndMs) {
+        await conn.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'EXCEEDS_RENTAL_END_DATE',
+          message: `Tanggal mulai acara tidak boleh melebihi batas masa sewa Anda (${rentalEndLabel} WIB).`
+        });
+      }
+    }
     const maxLimit = tenant.max_event_limit;
     const used = tenant.event_used || 0;
 
@@ -124,12 +157,12 @@ const createEvent = async (req, res) => {
     await conn.query(
       `INSERT INTO event (
         event_id, tenant_id, event_name, category, description, event_images,
-        event_date, venue_name, venue_coordinates, maps_url, whatsapp_group_url,
+        event_date, event_end_date, venue_name, venue_coordinates, maps_url, whatsapp_group_url,
         gojek_url, grab_url, theme_color, event_logo, social_media
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         eventId, tenantId, event_name, category || 'Umum', description, event_images,
-        toMysqlDatetime(event_date), venue_name, venue_coordinates, maps_url || null, whatsapp_group_url || null,
+        toMysqlDatetime(event_date), toMysqlDatetime(event_end_date), venue_name, venue_coordinates, maps_url || null, whatsapp_group_url || null,
         gojek_url || null, grab_url || null, theme_color || '#5eadb6', event_logo || null, formattedSocial || null
       ]
     );
@@ -202,10 +235,43 @@ const updateEvent = async (req, res) => {
   try {
     const { tenantId, eventId } = req.params;
     const {
-      event_name, category, description, event_images, event_date,
+      event_name, category, description, event_images, event_date, event_end_date,
       venue_name, venue_coordinates, maps_url, whatsapp_group_url,
       gojek_url, grab_url, theme_color, event_logo, social_media
     } = req.body;
+
+    if (event_date && event_end_date && new Date(event_end_date).getTime() <= new Date(event_date).getTime()) {
+      return res.status(400).json({ success: false, message: 'Tanggal & jam berakhir harus setelah waktu mulai acara' });
+    }
+
+    // Enforce rental_end_date limit on event update
+    if (event_date || event_end_date) {
+      const [billRows] = await pool.query(
+        'SELECT rental_end_date FROM tenant_billing WHERE tenant_id = ? LIMIT 1',
+        [tenantId]
+      );
+      const rentalEnd = billRows[0]?.rental_end_date;
+      if (rentalEnd) {
+        const rentalEndMs = new Date(rentalEnd).getTime();
+        const rentalEndLabel = new Date(rentalEnd).toLocaleString('id-ID', {
+          day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+        if (event_end_date && new Date(event_end_date).getTime() > rentalEndMs) {
+          return res.status(400).json({
+            success: false,
+            code: 'EXCEEDS_RENTAL_END_DATE',
+            message: `Tanggal berakhir acara tidak boleh melebihi batas masa sewa Anda (${rentalEndLabel} WIB).`
+          });
+        }
+        if (event_date && new Date(event_date).getTime() > rentalEndMs) {
+          return res.status(400).json({
+            success: false,
+            code: 'EXCEEDS_RENTAL_END_DATE',
+            message: `Tanggal mulai acara tidak boleh melebihi batas masa sewa Anda (${rentalEndLabel} WIB).`
+          });
+        }
+      }
+    }
 
     // Check whether this event already has transaction history.
     const [orderRows] = await pool.query(
@@ -252,6 +318,7 @@ const updateEvent = async (req, res) => {
         description = COALESCE(?, description),
         event_images = COALESCE(?, event_images),
         event_date = COALESCE(?, event_date),
+        event_end_date = COALESCE(?, event_end_date),
         venue_name = COALESCE(?, venue_name),
         venue_coordinates = COALESCE(?, venue_coordinates),
         maps_url = COALESCE(?, maps_url),
@@ -263,7 +330,7 @@ const updateEvent = async (req, res) => {
         social_media = COALESCE(?, social_media)
        WHERE event_id = ? AND tenant_id = ?`,
       [
-        event_name, category, description, event_images, toMysqlDatetime(event_date),
+        event_name, category, description, event_images, toMysqlDatetime(event_date), toMysqlDatetime(event_end_date),
         venue_name, venue_coordinates, maps_url, whatsapp_group_url,
         gojek_url, grab_url, theme_color, event_logo, formattedSocial,
         eventId, tenantId
@@ -291,31 +358,25 @@ const deleteEvent = async (req, res) => {
   try {
     const { tenantId, eventId } = req.params;
 
-    const [orderRows] = await pool.query(
-      'SELECT COUNT(*) AS total FROM orders WHERE event_id = ?',
-      [eventId]
+    const [existing] = await pool.query(
+      'SELECT event_id, event_name FROM event WHERE event_id = ? AND tenant_id = ?',
+      [eventId, tenantId]
     );
-    const [ticketRows] = await pool.query(
-      'SELECT COUNT(*) AS total FROM ticket WHERE event_id = ?',
-      [eventId]
-    );
-    if ((orderRows[0]?.total || 0) > 0 || (ticketRows[0]?.total || 0) > 0) {
-      return res.status(403).json({
-        success: false,
-        code: 'EVENT_HAS_TRANSACTIONS',
-        message: 'Event ini sudah memiliki order/tiket dan tidak dapat dihapus agar histori transaksi tetap utuh. Nonaktifkan penjualan via tier quota bila perlu.'
-      });
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'Event tidak ditemukan.' });
     }
 
+    // Soft-delete (is_active = 0) so event is removed from active lists & public storefront
+    // while keeping order/ticket history 100% intact for CustomerManager & Super Admin Audit.
     await pool.query(
       'UPDATE event SET is_active = 0 WHERE event_id = ? AND tenant_id = ?',
       [eventId, tenantId]
     );
 
-    res.json({ success: true, message: 'Event berhasil dihapus' });
+    res.json({ success: true, message: `Event "${existing[0].event_name}" berhasil dihapus.` });
   } catch (error) {
     console.error('Delete event error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    res.status(500).json({ success: false, message: 'Server error saat menghapus event' });
   }
 };
 

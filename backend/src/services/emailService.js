@@ -167,12 +167,20 @@ const testEmail = async (toEmail) => {
   const info = await getTransporter().sendMail({
     from: fromAddress(),
     to: toEmail,
-    subject: `✅ Test Email – L'Ordaltree.in SMTP OK`,
+    subject: `Test Email – L'OrdalTre.in SMTP Aktif`,
     html: `
-      <div style="font-family:sans-serif;padding:30px;background:#0b1528;color:#f1f5f9;border-radius:12px;max-width:480px;margin:auto;border:1px solid #1e3a66;">
-        <h2 style="color:#38bdf8;margin-top:0;">✅ SMTP Berhasil!</h2>
-        <p>Konfigurasi Gmail SMTP untuk <strong>L'Ordaltree.in</strong> berjalan dengan baik.</p>
-        <p style="color:#94a3b8;font-size:13px">Dikirim pada: ${new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</p>
+      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:32px 16px;background:linear-gradient(145deg,#dceef1 0%,#eef4f6 48%,#f6ebdf 100%);background-color:#eef4f6;">
+        <div style="max-width:500px;margin:0 auto;background:#ffffff;border:1px solid #d5e6ea;border-radius:22px;overflow:hidden;box-shadow:0 16px 40px rgba(15,34,45,0.08);">
+          <div style="background:linear-gradient(135deg,#5eadb6 0%,#3d8a93 100%);padding:22px 26px;color:#ffffff;">
+            <div style="font-size:18px;font-weight:800;letter-spacing:-0.3px;">L'OrdalTre.in</div>
+            <div style="font-size:11px;opacity:0.9;letter-spacing:1.4px;text-transform:uppercase;margin-top:3px;">Konfigurasi SMTP</div>
+          </div>
+          <div style="padding:26px;color:#162430;">
+            <h2 style="color:#3d8a93;margin:0 0 10px;font-size:19px;">SMTP Berhasil Terhubung</h2>
+            <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#475569;">Konfigurasi Gmail SMTP untuk <strong>L'OrdalTre.in</strong> berjalan dengan baik dan siap mengirimkan e-ticket serta notifikasi resmi.</p>
+            <p style="color:#64748b;font-size:12px;margin:0;">Dikirim pada: ${new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</p>
+          </div>
+        </div>
       </div>`,
   });
 
@@ -181,7 +189,7 @@ const testEmail = async (toEmail) => {
 };
 
 // ─────────────────────────────────────────────────────────────
-// buildTicketHtml — Luxury Navy Blue Theme & Mobile-Responsive
+// buildTicketHtml — Cool Teal + Warm Peach Glass Theme (Mobile-Responsive)
 // ─────────────────────────────────────────────────────────────
 const buildTicketHtml = ({
   buyerName,
@@ -218,10 +226,10 @@ const buildTicketHtml = ({
     body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
     img { -ms-interpolation-mode: bicubic; border: 0; outline: none; text-decoration: none; }
-    body { margin: 0; padding: 0; width: 100% !important; background-color: #070d19; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { margin: 0; padding: 0; width: 100% !important; background-color: #eef4f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
     @media only screen and (max-width: 600px) {
-      .et-wrapper { padding: 12px 8px !important; }
-      .et-card { border-radius: 16px !important; }
+      .et-wrapper { padding: 14px 8px !important; }
+      .et-card { border-radius: 18px !important; }
       .et-header { padding: 24px 18px 20px !important; }
       .et-body { padding: 20px 16px !important; }
       .et-title { font-size: 20px !important; line-height: 1.3 !important; }
@@ -231,48 +239,46 @@ const buildTicketHtml = ({
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:#070d19;color:#e2e8f0;">
+<body style="margin:0;padding:0;background-color:#eef4f6;color:#162430;">
 
-  <!-- Outer wrapper with deep navy gradient -->
+  <!-- Outer wrapper with Cool Teal + Warm Peach gradient -->
   <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="et-wrapper"
-    style="background: linear-gradient(180deg, #070d19 0%, #0b1528 100%); background-color: #070d19; padding: 36px 12px;">
+    style="background: linear-gradient(145deg, #dceef1 0%, #eef4f6 48%, #f6ebdf 100%); background-color: #eef4f6; padding: 36px 12px;">
     <tr>
       <td align="center">
 
         <!-- Main Card Container -->
         <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="et-card"
-          style="max-width: 580px; width: 100%; background: #0f1f38; border: 1px solid #1e3a66; border-radius: 22px; overflow: hidden; box-shadow: 0 25px 60px rgba(0,0,0,0.55);">
+          style="max-width: 580px; width: 100%; background: #ffffff; border: 1px solid #d5e6ea; border-radius: 24px; overflow: hidden; box-shadow: 0 20px 54px rgba(15, 34, 45, 0.1);">
 
-          <!-- ── HEADER BANNER (L'Ordaltree.in) ── -->
+          <!-- ── HEADER BANNER (Cool Teal Brand Gradient) ── -->
           <tr>
-            <td class="et-header" style="background: linear-gradient(135deg, #0a192f 0%, #1e3a8a 60%, #172554 100%); background-color: #0a192f; border-bottom: 2px solid #38bdf8; padding: 28px 28px 24px;">
-              <!-- Brand row -->
+            <td class="et-header" style="background: linear-gradient(135deg, #5eadb6 0%, #4a9aa3 50%, #3d8a93 100%); background-color: #3d8a93; padding: 28px 28px 24px;">
               <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="left" style="vertical-align: middle;">
-                    <div style="font-size: 24px; font-weight: 900; letter-spacing: -0.5px; color: #ffffff; text-transform: uppercase;">
-                      L'Ordaltree<span style="color: #38bdf8;">.in</span>
+                    <div style="font-size: 22px; font-weight: 900; letter-spacing: -0.4px; color: #ffffff;">
+                      L'OrdalTre<span style="color: #f6ebdf;">.in</span>
                     </div>
-                    <div style="font-size: 11px; font-weight: 600; letter-spacing: 2px; color: #94a3b8; text-transform: uppercase; margin-top: 3px;">
-                      Sistem Reservasi E-Tiket Resmi
+                    <div style="font-size: 10.5px; font-weight: 600; letter-spacing: 1.8px; color: rgba(255,255,255,0.86); text-transform: uppercase; margin-top: 3px;">
+                      Sistem Reservasi E-Ticket Resmi
                     </div>
                   </td>
                   <td align="right" style="vertical-align: middle;">
-                    <span style="display: inline-block; background: rgba(56, 189, 248, 0.15); border: 1px solid #38bdf8; color: #38bdf8; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 5px 12px; border-radius: 999px; text-transform: uppercase;">
-                      ✓ TERKONFIRMASI
+                    <span style="display: inline-block; background: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.45); color: #ffffff; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 5px 12px; border-radius: 999px; text-transform: uppercase;">
+                      TERKONFIRMASI
                     </span>
                   </td>
                 </tr>
               </table>
 
-              <!-- Event Title on Banner -->
               <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 20px;">
                 <tr>
-                  <td align="center" style="padding-top: 6px;">
-                    <span style="display: inline-block; background: #fbbf24; color: #0b132b; font-size: 11px; font-weight: 800; letter-spacing: 1.5px; padding: 4px 14px; border-radius: 6px; text-transform: uppercase; margin-bottom: 10px;">
+                  <td align="center" style="padding-top: 4px;">
+                    <span style="display: inline-block; background: #f6ebdf; color: #2b6770; font-size: 11px; font-weight: 800; letter-spacing: 1.4px; padding: 5px 14px; border-radius: 999px; text-transform: uppercase; margin-bottom: 10px;">
                       ${displayTier}
                     </span>
-                    <h1 class="et-title" style="margin: 0; font-size: 24px; font-weight: 800; color: #ffffff; line-height: 1.35; letter-spacing: -0.3px; text-shadow: 0 2px 8px rgba(0,0,0,0.4);">
+                    <h1 class="et-title" style="margin: 0; font-size: 24px; font-weight: 800; color: #ffffff; line-height: 1.32; letter-spacing: -0.3px;">
                       ${displayEvent}
                     </h1>
                   </td>
@@ -283,22 +289,21 @@ const buildTicketHtml = ({
 
           <!-- ── BODY CONTENT ── -->
           <tr>
-            <td class="et-body" style="padding: 28px 26px 16px;">
-              <!-- Greeting -->
-              <h2 style="margin: 0 0 8px; font-size: 18px; font-weight: 700; color: #ffffff;">
-                Halo, ${displayName}! 👋
+            <td class="et-body" style="padding: 28px 26px 18px;">
+              <h2 style="margin: 0 0 8px; font-size: 18px; font-weight: 800; color: #162430;">
+                Halo, ${displayName}
               </h2>
-              <p style="margin: 0 0 24px; font-size: 14px; line-height: 1.7; color: #94a3b8;">
-                Pembayaran Anda telah berhasil diverifikasi oleh sistem <strong style="color: #e2e8f0;">L'Ordaltree.in</strong>. E-Ticket resmi Anda telah terbit dan siap digunakan. Simpan email ini dan tunjukkan barcode / kode tiket di bawah kepada petugas di pintu masuk (gate) saat hari acara.
+              <p style="margin: 0 0 22px; font-size: 14px; line-height: 1.65; color: #526575;">
+                Pembayaran Anda telah berhasil diverifikasi oleh sistem <strong style="color: #162430;">L'OrdalTre.in</strong>. E-Ticket resmi Anda telah terbit dan siap digunakan. Tunjukkan barcode atau kode tiket di bawah kepada petugas di pintu masuk saat hari acara.
               </p>
 
               <!-- ── EVENT DETAILS SUMMARY TABLE ── -->
               <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
-                style="background: #132238; border: 1px solid #1e3a66; border-radius: 14px; overflow: hidden; margin-bottom: 24px;">
+                style="background: #f4fafb; border: 1px solid #d7e9ec; border-radius: 16px; overflow: hidden; margin-bottom: 22px;">
                 <tr>
-                  <td style="padding: 14px 18px; border-bottom: 1px solid #1e3a66; background: rgba(56, 189, 248, 0.04);">
-                    <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; color: #38bdf8;">
-                      📋 Rincian Acara & Tiket
+                  <td style="padding: 12px 18px; border-bottom: 1px solid #d7e9ec; background: #eaf5f7;">
+                    <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.2px; color: #3d8a93;">
+                      Rincian Acara &amp; Tiket
                     </span>
                   </td>
                 </tr>
@@ -307,29 +312,29 @@ const buildTicketHtml = ({
                     <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                       <tr>
                         <td class="et-grid-td" style="padding-bottom: 12px; vertical-align: top;" width="50%">
-                          <div style="font-size: 11px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px;">Kategori Tiket</div>
-                          <div style="font-size: 14px; font-weight: 700; color: #f1f5f9;">${displayTier}</div>
+                          <div style="font-size: 10.5px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px; font-weight: 700;">Kategori Tiket</div>
+                          <div style="font-size: 14px; font-weight: 700; color: #162430;">${displayTier}</div>
                         </td>
                         <td class="et-grid-td" style="padding-bottom: 12px; vertical-align: top;" width="50%">
-                          <div style="font-size: 11px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px;">Nama Pemegang</div>
-                          <div style="font-size: 14px; font-weight: 700; color: #f1f5f9;">${displayName}</div>
+                          <div style="font-size: 10.5px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px; font-weight: 700;">Nama Pemegang</div>
+                          <div style="font-size: 14px; font-weight: 700; color: #162430;">${displayName}</div>
                         </td>
                       </tr>
                       <tr>
                         <td class="et-grid-td" style="padding-bottom: 12px; vertical-align: top;" width="50%">
-                          <div style="font-size: 11px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px;">Tanggal & Waktu</div>
-                          <div style="font-size: 13px; font-weight: 600; color: #cbd5e1;">${formattedDate}</div>
+                          <div style="font-size: 10.5px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px; font-weight: 700;">Tanggal &amp; Waktu</div>
+                          <div style="font-size: 13px; font-weight: 600; color: #334155;">${formattedDate}</div>
                         </td>
                         <td class="et-grid-td" style="padding-bottom: 12px; vertical-align: top;" width="50%">
-                          <div style="font-size: 11px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px;">Lokasi / Venue</div>
-                          <div style="font-size: 13px; font-weight: 600; color: #cbd5e1;">${displayVenue}</div>
+                          <div style="font-size: 10.5px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px; font-weight: 700;">Lokasi / Venue</div>
+                          <div style="font-size: 13px; font-weight: 600; color: #334155;">${displayVenue}</div>
                         </td>
                       </tr>
                       ${toEmail ? `
                       <tr>
                         <td colspan="2" style="vertical-align: top;">
-                          <div style="font-size: 11px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px;">Email Terdaftar</div>
-                          <div style="font-size: 13px; font-weight: 500; color: #94a3b8;">${toEmail}</div>
+                          <div style="font-size: 10.5px; text-transform: uppercase; color: #64748b; letter-spacing: 0.8px; margin-bottom: 3px; font-weight: 700;">Email Terdaftar</div>
+                          <div style="font-size: 13px; font-weight: 500; color: #526575;">${toEmail}</div>
                         </td>
                       </tr>` : ''}
                     </table>
@@ -339,33 +344,29 @@ const buildTicketHtml = ({
 
               <!-- ── TICKET PASS STUB: BARCODE & SHORT CODE ── -->
               <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
-                style="background: #112240; border: 1.5px dashed #23487f; border-radius: 18px; overflow: hidden; margin-bottom: 24px;">
-
-                <!-- Stub header -->
+                style="background: #f7fbfc; border: 1.5px dashed #5eadb6; border-radius: 18px; overflow: hidden; margin-bottom: 22px;">
                 <tr>
-                  <td align="center" style="padding: 16px 20px 10px; background: rgba(10, 25, 47, 0.6); border-bottom: 1px solid #1e3a66;">
-                    <span style="font-size: 12px; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 1.5px;">
-                      🎟️ BARCODE & KODE TIKET RESMI
+                  <td align="center" style="padding: 15px 20px 10px; background: #edf6f8; border-bottom: 1px solid #d7e9ec;">
+                    <span style="font-size: 11.5px; font-weight: 800; color: #3d8a93; text-transform: uppercase; letter-spacing: 1.4px;">
+                      BARCODE &amp; KODE TIKET RESMI
                     </span>
-                    <p style="margin: 4px 0 0; font-size: 12px; color: #94a3b8;">
+                    <p style="margin: 4px 0 0; font-size: 12px; color: #526575;">
                       Tunjukkan tampilan ini ke petugas scanner saat memasuki venue
                     </p>
                   </td>
                 </tr>
 
-                <!-- Visual 1D Barcode (HTML rendered — not a PNG file) -->
                 <tr>
-                  <td align="center" style="padding: 24px 16px 14px;">
+                  <td align="center" style="padding: 22px 16px 14px;">
                     <div style="margin: 0 auto; text-align: center;">
                       ${barcodeHtml}
                     </div>
 
-                    <!-- Short Code Display -->
                     <div style="margin-top: 16px;">
-                      <div style="font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px;">
-                        KODE TIKET RESMI:
+                      <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 1.4px; margin-bottom: 6px;">
+                        KODE TIKET RESMI
                       </div>
-                      <div class="et-code" style="display: inline-block; background: #070d19; border: 1.5px solid #38bdf8; border-radius: 10px; padding: 10px 22px; font-family: 'Courier New', Courier, monospace; font-size: 28px; font-weight: 900; color: #38bdf8; letter-spacing: 5px;">
+                      <div class="et-code" style="display: inline-block; background: #ffffff; border: 1.5px solid #5eadb6; border-radius: 12px; padding: 10px 22px; font-family: 'Courier New', Courier, monospace; font-size: 26px; font-weight: 900; color: #3d8a93; letter-spacing: 5px;">
                         ${shortCode}
                       </div>
                       <p style="margin: 8px 0 0; font-size: 12px; color: #64748b;">
@@ -375,43 +376,41 @@ const buildTicketHtml = ({
                   </td>
                 </tr>
 
-                <!-- Divider -->
                 <tr>
                   <td style="padding: 0 20px;">
-                    <div style="border-top: 1px dashed #1e3a66; height: 1px;"></div>
+                    <div style="border-top: 1px dashed #b8d8dd; height: 1px;"></div>
                   </td>
                 </tr>
 
-                <!-- 2D QR Code Section (CID embedded for instant display) -->
                 <tr>
                   <td align="center" style="padding: 20px 20px 24px;">
-                    <div style="font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 12px;">
+                    <div style="font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 12px;">
                       Atau Pindai QR Code Berikut di Gate:
                     </div>
-                    <div style="display: inline-block; background: #ffffff; padding: 12px; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);">
+                    <div style="display: inline-block; background: #ffffff; padding: 12px; border-radius: 16px; border: 1px solid #d7e9ec; box-shadow: 0 8px 24px rgba(15, 34, 45, 0.08);">
                       <img src="cid:ticket_qr_code" alt="QR Code Tiket Resmi"
                            width="180" height="180" class="et-qr-img"
                            style="display: block; width: 180px; height: 180px; border-radius: 6px;" />
                     </div>
-                    <div style="margin-top: 10px; font-family: 'Courier New', monospace; font-size: 13px; font-weight: 700; color: #38bdf8; letter-spacing: 2px;">
+                    <div style="margin-top: 10px; font-family: 'Courier New', monospace; font-size: 13px; font-weight: 700; color: #3d8a93; letter-spacing: 2px;">
                       ${shortCode}
                     </div>
                   </td>
                 </tr>
               </table>
 
-              <!-- ── ANTI-FRAUD & USAGE INSTRUCTIONS ── -->
+              <!-- ── SECURITY NOTICE (Warm Peach Accent) ── -->
               <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
-                style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 14px; margin-bottom: 16px;">
+                style="background: #fdf6ee; border: 1px solid #f2bd86; border-radius: 14px; margin-bottom: 14px;">
                 <tr>
-                  <td style="padding: 16px 18px;">
-                    <div style="font-size: 13px; font-weight: 800; color: #fbbf24; margin-bottom: 8px;">
-                      🛡️ PENTING & KEAMANAN TIKET:
+                  <td style="padding: 15px 18px;">
+                    <div style="font-size: 12px; font-weight: 800; color: #9a5b13; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px;">
+                      Penting &amp; Keamanan Tiket
                     </div>
-                    <ul style="margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.7; color: #cbd5e1;">
-                      <li><strong>Single-Scan:</strong> Tiket hanya berlaku untuk <strong>1 (satu) kali</strong> pemindaian di pintu masuk. Tiket yang telah di-scan langsung berubah status menjadi hangus/digunakan.</li>
-                      <li><strong>Jangan Bagikan:</strong> Harap tidak membagikan foto barcode atau kode tiket ini kepada siapapun maupun mengunggahnya ke media sosial guna mencegah duplikasi.</li>
-                      <li><strong>Kecerahan Layar:</strong> Naikkan tingkat kecerahan layar ponsel Anda saat memperlihatkan barcode kepada petugas gate.</li>
+                    <ul style="margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.65; color: #526575;">
+                      <li><strong>Single-Scan:</strong> Tiket hanya berlaku untuk <strong>1 kali</strong> pemindaian di pintu masuk.</li>
+                      <li><strong>Jangan Bagikan:</strong> Hindari membagikan foto barcode atau kode tiket ke media sosial untuk mencegah duplikasi.</li>
+                      <li><strong>Kecerahan Layar:</strong> Naikkan kecerahan layar ponsel saat memindai di pintu masuk.</li>
                     </ul>
                   </td>
                 </tr>
@@ -422,18 +421,17 @@ const buildTicketHtml = ({
 
           <!-- ── FOOTER ── -->
           <tr>
-            <td style="background: #091322; padding: 22px 26px; border-top: 1px solid #1e3a66; text-align: center;">
-              <p style="margin: 0 0 6px; font-size: 12px; color: #64748b; line-height: 1.6;">
-                Email ini diterbitkan otomatis oleh sistem resmi <strong style="color: #94a3b8;">L'Ordaltree.in</strong> sebagai bukti pembelian sah.
+            <td style="background: #f4fafb; padding: 20px 26px; border-top: 1px solid #e2eff2; text-align: center;">
+              <p style="margin: 0 0 6px; font-size: 12px; color: #64748b; line-height: 1.55;">
+                Email ini diterbitkan otomatis oleh sistem resmi <strong style="color: #3d8a93;">L'OrdalTre.in</strong> sebagai bukti pembelian sah.
               </p>
-              <p style="margin: 0; font-size: 11px; color: #475569;">
-                &copy; ${new Date().getFullYear()} L'Ordaltree.in &bull; Hak Cipta Dilindungi Undang-Undang.
+              <p style="margin: 0; font-size: 11px; color: #94a3b8;">
+                &copy; ${new Date().getFullYear()} L'OrdalTre.in &bull; Hak Cipta Dilindungi Undang-Undang.
               </p>
             </td>
           </tr>
 
         </table>
-        <!-- /Main Card Container -->
 
       </td>
     </tr>
@@ -465,23 +463,115 @@ const sendApprovalEmail = async ({
 
   try {
     const safe = (s) => String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const portalUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     const info = await getTransporter().sendMail({
       from: fromAddress(),
       to: toEmail,
-      subject: `🎉 Akun EO Anda Telah Disetujui – L'Ordaltree.in`,
-      html: `
-        <div style="font-family:sans-serif;padding:32px;background:#0b1528;color:#f1f5f9;border-radius:14px;max-width:540px;margin:auto;border:1px solid #1e3a66;">
-          <h2 style="color:#38bdf8;margin-top:0;">🎉 Selamat! Pendaftaran EO Disetujui</h2>
-          <p>Halo <strong>${safe(contactName)}</strong> (${safe(eoName)}),</p>
-          <p>Permohonan akun Event Organizer Anda di <strong>L'Ordaltree.in</strong> telah disetujui oleh Super Admin. Berikut kredensial login sementara Anda:</p>
-          <div style="background:#132238;border:1px solid #1e3a66;border-radius:10px;padding:16px 20px;margin:20px 0;">
-            <p style="margin:0 0 8px;"><strong>Username:</strong> <code style="color:#fbbf24;font-size:15px;">${safe(username)}</code></p>
-            <p style="margin:0;"><strong>Password Sementara:</strong> <code style="color:#38bdf8;font-size:15px;">${safe(tempPassword)}</code></p>
-          </div>
-          <p style="color:#94a3b8;font-size:13px;">Silakan login ke dashboard dan segera ubah password Anda di menu Pengaturan Akun demi keamanan.</p>
-          <hr style="border:none;border-top:1px solid #1e3a66;margin:24px 0;">
-          <p style="color:#64748b;font-size:12px;margin:0;">&copy; ${new Date().getFullYear()} L'Ordaltree.in — All rights reserved.</p>
-        </div>`,
+      subject: `Akun Event Organizer Anda Telah Disetujui – L'OrdalTre.in`,
+      html: `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin:0;padding:0;background-color:#eef4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#162430;">
+  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
+    style="background:linear-gradient(145deg,#dceef1 0%,#eef4f6 48%,#f6ebdf 100%);background-color:#eef4f6;padding:36px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
+          style="max-width:560px;width:100%;background:#ffffff;border:1px solid #d5e6ea;border-radius:24px;overflow:hidden;box-shadow:0 18px 48px rgba(15,34,45,0.09);">
+          <!-- Cool Teal Header -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#5eadb6 0%,#4a9aa3 50%,#3d8a93 100%);background-color:#3d8a93;padding:28px 28px 24px;">
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="left">
+                    <div style="font-size:22px;font-weight:900;letter-spacing:-0.4px;color:#ffffff;">
+                      L'OrdalTre<span style="color:#f6ebdf;">.in</span>
+                    </div>
+                    <div style="font-size:10.5px;font-weight:600;letter-spacing:1.8px;color:rgba(255,255,255,0.86);text-transform:uppercase;margin-top:3px;">
+                      Portal Event Organizer Resmi
+                    </div>
+                  </td>
+                  <td align="right">
+                    <span style="display:inline-block;background:#f6ebdf;color:#2b6770;font-size:10.5px;font-weight:800;letter-spacing:1px;padding:5px 12px;border-radius:999px;text-transform:uppercase;">
+                      DISETUJUI
+                    </span>
+                  </td>
+                </tr>
+              </table>
+              <h1 style="margin:18px 0 0;font-size:22px;font-weight:800;color:#ffffff;line-height:1.3;">
+                Selamat! Akun EO Anda Sudah Aktif
+              </h1>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:28px 28px 24px;">
+              <p style="margin:0 0 14px;font-size:15px;color:#162430;">
+                Halo <strong>${safe(contactName)}</strong> (${safe(eoName)}),
+              </p>
+              <p style="margin:0 0 22px;font-size:14px;line-height:1.65;color:#526575;">
+                Pendaftaran akun Event Organizer Anda di <strong>L'OrdalTre.in</strong> telah diverifikasi dan disetujui oleh Super Admin. Gunakan kredensial login resmi berikut untuk mengakses dashboard EO Anda:
+              </p>
+
+              <!-- Credential Card -->
+              <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
+                style="background:#f4fafb;border:1px solid #cde4e8;border-radius:16px;margin-bottom:22px;">
+                <tr>
+                  <td style="padding:18px 20px;">
+                    <div style="font-size:10.5px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#3d8a93;margin-bottom:12px;">
+                      Kredensial Login Dashboard EO
+                    </div>
+                    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td style="padding:6px 0;font-size:13px;color:#64748b;width:42%;">Username</td>
+                        <td style="padding:6px 0;font-size:14px;font-weight:800;color:#162430;font-family:'Courier New',Courier,monospace;">
+                          ${safe(username)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding:6px 0;font-size:13px;color:#64748b;border-top:1px solid #e1eff1;">Password Sementara</td>
+                        <td style="padding:6px 0;font-size:14px;font-weight:800;color:#3d8a93;font-family:'Courier New',Courier,monospace;border-top:1px solid #e1eff1;">
+                          ${safe(tempPassword)}
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- CTA Button -->
+              <div style="text-align:center;margin:0 0 22px;">
+                <a href="${safe(portalUrl)}/login"
+                   style="display:inline-block;background:linear-gradient(135deg,#5eadb6 0%,#3d8a93 100%);background-color:#3d8a93;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:13px 28px;border-radius:999px;">
+                  Masuk ke Dashboard EO &rarr;
+                </a>
+              </div>
+
+              <!-- Security Tip (Warm Peach Accent) -->
+              <div style="background:#fdf6ee;border:1px solid #f2bd86;border-radius:14px;padding:13px 16px;font-size:12.5px;line-height:1.6;color:#6b4c28;">
+                <strong>Keamanan Akun:</strong> Demi keamanan, segera ubah password sementara Anda melalui menu <strong>Pengaturan Akun</strong> setelah berhasil masuk ke dashboard.
+              </div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background:#f4fafb;padding:18px 26px;border-top:1px solid #e2eff2;text-align:center;">
+              <p style="margin:0;font-size:11.5px;color:#64748b;">
+                &copy; ${new Date().getFullYear()} <strong style="color:#3d8a93;">L'OrdalTre.in</strong> &bull; Platform SaaS Ticketing &amp; Manajemen Event.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
     });
 
     console.log(`[emailService] Approval email sent to ${toEmail} — messageId: ${info.messageId}`);

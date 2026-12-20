@@ -5,8 +5,16 @@ const {
   calculatePackagePricing, checkDomainAvailability, getPackages,
   getPublicEventById, getPublicEventTiers, getPublicTicketByQrHash
 } = require('../controllers/publicController');
+const {
+  joinWaitingRoom, getWaitingRoomStatus, leaveWaitingRoom
+} = require('../controllers/waitingRoomController');
+const { handlePublicChat } = require('../controllers/chatbotController');
 
 // Public routes (no auth required)
+router.post('/chat', handlePublicChat);
+router.post('/waiting-room/join', joinWaitingRoom);
+router.get('/waiting-room/status', getWaitingRoomStatus);
+router.post('/waiting-room/leave', leaveWaitingRoom);
 router.get('/events/active', getActiveEvents);
 router.get('/events/categories', getCategories);
 router.get('/events/:eventId/tiers', getPublicEventTiers);

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { FiGlobe, FiSmartphone, FiShield, FiZap, FiBarChart2, FiRefreshCw } from 'react-icons/fi';
+import { FiGlobe, FiSmartphone, FiShield, FiZap, FiBarChart2, FiRefreshCw, FiArrowUpRight } from 'react-icons/fi';
 import './FeaturesSection.css';
 
 const FEATURES = [
@@ -86,8 +86,13 @@ export default function FeaturesSection() {
               data-index={i}
               style={{ '--accent': feat.accent, '--delay': `${i * 0.1}s` }}
             >
-              <div className="feat-icon-badge">
-                <feat.icon size={22} />
+              <div className="feat-card-top-row">
+                <div className="feat-icon-badge">
+                  <feat.icon size={22} />
+                </div>
+                <span className="feat-bento-arrow" aria-hidden="true">
+                  <FiArrowUpRight size={15} />
+                </span>
               </div>
               <h3 className="feat-card-title">{feat.title}</h3>
               <p className="feat-card-desc">{feat.desc}</p>

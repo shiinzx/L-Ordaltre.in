@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useUiFeedback } from '../../context/UiFeedbackContext';
 import api from '../../services/api';
+import GlassSelect from '../../components/GlassSelect';
 import {
   FiPlus, FiTrash2, FiTag, FiCalendar, FiMapPin, FiLayers,
   FiAlertTriangle, FiCheck, FiX, FiShield, FiExternalLink,
@@ -10,20 +12,46 @@ import {
 import { FaWhatsapp, FaInstagram, FaTiktok, FaTwitter, FaFacebook } from 'react-icons/fa';
 import './DashPages.css';
 
+// Multi-color gradient helpers (stored as comma-separated hex in theme_color, e.g. "#0ea5e9,#6366f1" or 3 colors)
+const parseThemeColors = (raw) => {
+  const parts = String(raw || '#0ea5e9,#6366f1')
+    .split(',')
+    .map(c => c.trim())
+    .filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
+  if (parts.length === 0) return ['#0ea5e9', '#6366f1'];
+  if (parts.length === 1) return [parts[0], '#6366f1'];
+  return parts.slice(0, 3);
+};
+
+const buildThemeGradient = (raw) => {
+  const cols = parseThemeColors(raw);
+  return cols.length === 3
+    ? `linear-gradient(135deg, ${cols[0]} 0%, ${cols[1]} 50%, ${cols[2]} 100%)`
+    : `linear-gradient(135deg, ${cols[0]} 0%, ${cols[1]} 100%)`;
+};
+
 const THEME_PRESETS = [
-  { key: '#5eadb6', name: 'Cyber Teal', color: '#5eadb6', text: '#0b0f1a' },
-  { key: '#3b82f6', name: 'Electric Blue', color: '#3b82f6', text: '#ffffff' },
-  { key: '#059669', name: 'Emerald Oasis', color: '#059669', text: '#ffffff' },
-  { key: '#7c3aed', name: 'Royal Violet', color: '#7c3aed', text: '#ffffff' },
-  { key: '#0284c7', name: 'Cyber Ocean', color: '#0284c7', text: '#ffffff' },
-  { key: '#6366f1', name: 'Deep Indigo', color: '#6366f1', text: '#ffffff' },
-  { key: '#334155', name: 'Dark Slate', color: '#334155', text: '#ffffff' },
+  { key: '#0ea5e9,#6366f1', name: 'Ocean Indigo' },
+  { key: '#ec4899,#8b5cf6,#3b82f6', name: 'Aurora Neon' },
+  { key: '#f97316,#ec4899', name: 'Sunset Coral' },
+  { key: '#10b981,#06b6d4', name: 'Emerald Breeze' },
+  { key: '#f59e0b,#ef4444', name: 'Warm Flame' },
+  { key: '#14b8a6,#0ea5e9,#6366f1', name: 'Tropical Sky' }
 ];
+
+const toLocalDatetimeInput = (dt) => {
+  if (!dt) return '';
+  const d = new Date(dt);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 const INITIAL_FORM_STATE = {
   event_name: '',
   category: 'Musik',
   event_date: '',
+  event_end_date: '',
   venue_name: '',
   venue_coordinates: '',
   maps_url: '',
@@ -32,7 +60,7 @@ const INITIAL_FORM_STATE = {
   whatsapp_group_url: '',
   gojek_url: '',
   grab_url: '',
-  theme_color: '#5eadb6',
+  theme_color: '#0ea5e9,#6366f1',
   event_logo: '',
   social_media: {
     instagram: '',
@@ -44,6 +72,7 @@ const INITIAL_FORM_STATE = {
 
 export default function EventManager() {
   const { tenant } = useAuth();
+  const { showConfirm, showToast } = useUiFeedback();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -149,7 +178,8 @@ export default function EventManager() {
     setEventFormData({
       event_name: event.event_name || '',
       category: event.category || 'Musik',
-      event_date: event.event_date ? new Date(event.event_date).toISOString().slice(0, 16) : '',
+      event_date: toLocalDatetimeInput(event.event_date),
+      event_end_date: toLocalDatetimeInput(event.event_end_date),
       venue_name: event.venue_name || '',
       venue_coordinates: event.venue_coordinates || '',
       maps_url: event.maps_url || '',
@@ -174,7 +204,7 @@ export default function EventManager() {
 
     // Check size limit (max 2MB)
     if (file.size > 2 * 1024 * 1024) {
-      alert('Ukuran file logo terlalu besar (maksimal 2MB)');
+      showToast('Ukuran file logo terlalu besar (maksimal 2MB).', 'warning');
       return;
     }
 
@@ -220,6 +250,35 @@ export default function EventManager() {
       return;
     }
 
+    if (eventFormData.event_date && eventFormData.event_end_date) {
+      if (new Date(eventFormData.event_end_date).getTime() <= new Date(eventFormData.event_date).getTime()) {
+        const msg = 'Tanggal & jam berakhir harus lebih lambat dari waktu mulai acara.';
+        setErrorMsg(msg);
+        showToast(msg, 'warning');
+        return;
+      }
+    }
+
+    const rentalEndDateRaw = packageInfo?.rental_end_date || tenant?.rental_end_date || null;
+    if (rentalEndDateRaw) {
+      const rentalEndMs = new Date(rentalEndDateRaw).getTime();
+      const rentalLabel = new Date(rentalEndDateRaw).toLocaleString('id-ID', {
+        day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+      if (eventFormData.event_end_date && new Date(eventFormData.event_end_date).getTime() > rentalEndMs) {
+        const msg = `Tanggal berakhir acara tidak boleh melebihi batas masa sewa Anda (${rentalLabel} WIB).`;
+        setErrorMsg(msg);
+        showToast(msg, 'warning');
+        return;
+      }
+      if (eventFormData.event_date && new Date(eventFormData.event_date).getTime() > rentalEndMs) {
+        const msg = `Tanggal mulai acara tidak boleh melebihi batas masa sewa Anda (${rentalLabel} WIB).`;
+        setErrorMsg(msg);
+        showToast(msg, 'warning');
+        return;
+      }
+    }
+
     try {
       if (editingEvent) {
         // UPDATE EXISTING EVENT — backend validates (incl. identity lock); surface errors honestly
@@ -241,7 +300,9 @@ export default function EventManager() {
           throw new Error(res.data?.message || 'Gagal membuat event');
         }
         const usage = res.data?.data?.usage ? ` (${res.data.data.usage})` : '';
-        setSuccessMsg(`Event baru berhasil dibuat${usage} dan otomatis tampil di Web Ticketing!`);
+        const okMsg = `Event baru berhasil dibuat${usage} dan otomatis tampil di Web Ticketing!`;
+        setSuccessMsg(okMsg);
+        showToast(okMsg, 'success');
 
         const newId = res.data.data.event_id || `ev-${Date.now()}`;
         const newEventObj = {
@@ -258,43 +319,67 @@ export default function EventManager() {
 
         setEvents(prev => [newEventObj, ...prev]);
         setActiveCount(prev => prev + 1);
+        setPackageInfo(prev => prev ? {
+          ...prev,
+          event_used: res.data?.data?.event_used ?? ((prev.event_used || 0) + 1)
+        } : prev);
+        loadEvents();
       }
 
       setShowForm(false);
       setEditingEvent(null);
       setEventFormData(INITIAL_FORM_STATE);
     } catch (err) {
-      // Backend menjawab error (401 token expired, 400 limit paket, dst):
-      // tampilkan sebagai pesan error, JANGAN disamarkan jadi sukses lokal.
-      // Tidak ada response (backend mati) juga error — jangan buat event mock
-      // lokal karena itu membangkitkan data palsu di dashboard EO baru.
       const status = err.response?.status;
       const serverMsg = err.response?.data?.message;
+      const errCode = err.response?.data?.code;
       console.warn('Save event failed:', err.message);
 
-      // Ada response dari backend → tampilkan pesan errornya apa adanya
       if (!err.response) {
-        setErrorMsg('Backend tidak dapat dihubungi. Periksa koneksi/server, lalu coba lagi.');
-      } else if (status === 401 || status === 403) {
-        setErrorMsg('Sesi login kedaluwarsa. Silakan logout lalu login ulang.');
+        const msg = 'Backend tidak dapat dihubungi. Periksa koneksi/server, lalu coba lagi.';
+        setErrorMsg(msg);
+        showToast(msg, 'error');
+      } else if (status === 401) {
+        const msg = 'Sesi login kedaluwarsa. Silakan logout lalu login ulang.';
+        setErrorMsg(msg);
+        showToast(msg, 'error');
+      } else if (errCode === 'EVENT_LIMIT_REACHED' || status === 403) {
+        const msg = serverMsg || `Kuota event paket Anda sudah penuh (${maxLimit}/${maxLimit}). Upgrade paket untuk membuat event baru.`;
+        setErrorMsg(msg);
+        showToast(msg, 'warning');
+        loadEvents();
       } else {
-        setErrorMsg(serverMsg || `Gagal menyimpan event (${status}).`);
+        const msg = serverMsg || `Gagal menyimpan event (${status}).`;
+        setErrorMsg(msg);
+        showToast(msg, 'error');
       }
       // form tetap terbuka agar user bisa perbaiki tanpa mengulang input
     }
   };
 
-  // Soft Delete / Deactivate Event — backend dulu, state ikut setelah sukses.
+  // Hapus Event — backend soft-delete (histori transaksi tetap aman), langsung hilang dari daftar aktif.
   const handleDeleteEvent = async (eventId) => {
-    if (!window.confirm('Yakin ingin menonaktifkan event ini?')) return;
+    const target = events.find(e => e.event_id === eventId);
+    const ok = await showConfirm({
+      title: 'Hapus Event?',
+      message: `Yakin ingin menghapus event "${target?.event_name || 'ini'}"?\nEvent akan langsung disembunyikan dari daftar aktif & halaman pembelian tiket.`,
+      confirmText: 'Ya, Hapus Event',
+      cancelText: 'Batal',
+      variant: 'danger'
+    });
+    if (!ok) return;
 
     try {
-      await api.delete(`/events/${tenantId}/${eventId}`);
-      setEvents(events.map(e => e.event_id === eventId ? { ...e, is_active: 0 } : e));
+      const res = await api.delete(`/events/${tenantId}/${eventId}`);
+      setEvents(prev => prev.filter(e => e.event_id !== eventId));
       setActiveCount(prev => Math.max(0, prev - 1));
-      setSuccessMsg('Event berhasil dinonaktifkan.');
+      const msg = res.data?.message || 'Event berhasil dihapus.';
+      setSuccessMsg(msg);
+      showToast(msg, 'success');
     } catch (err) {
-      console.warn('Delete fallback:', err.message);
+      const errText = err.response?.data?.message || 'Gagal menghapus event. Silakan coba lagi.';
+      setErrorMsg(errText);
+      showToast(errText, 'error');
     }
   };
 
@@ -333,12 +418,20 @@ export default function EventManager() {
   };
 
   const handleDeleteTier = async (tierId) => {
-    if (!window.confirm('Hapus tier tiket ini?')) return;
+    const ok = await showConfirm({
+      title: 'Hapus Tier Tiket?',
+      message: 'Tier tiket ini akan dihapus dari event. Lanjutkan?',
+      confirmText: 'Hapus Tier',
+      cancelText: 'Batal',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await api.delete(`/events/${tenantId}/${selectedEventForTiers.event_id}/tiers/${tierId}`);
       setTiers(tiers.filter(t => t.tier_id !== tierId));
+      showToast('Tier tiket berhasil dihapus.', 'success');
     } catch (err) {
-      setTiers(tiers.filter(t => t.tier_id !== tierId));
+      showToast(err.response?.data?.message || 'Gagal menghapus tier tiket.', 'error');
     }
   };
 
@@ -445,30 +538,54 @@ export default function EventManager() {
                     required
                   />
                 </div>
-                <div className="dp-field">
+                <div className="dp-field dp-field-full">
                   <label>Kategori Acara</label>
-                  <select
+                  <GlassSelect
+                    fullWidth
                     value={eventFormData.category}
-                    onChange={(e) => setEventFormData({ ...eventFormData, category: e.target.value })}
-                  >
-                    <option>Musik</option>
-                    <option>Perkopian</option>
-                    <option>Kebun & Alam</option>
-                    <option>Seni & Pameran</option>
-                    <option>Kuliner</option>
-                    <option>Olahraga & Lari</option>
-                    <option>Teknologi & Seminar</option>
-                    <option>Umum</option>
-                  </select>
+                    onChange={(val) => setEventFormData({ ...eventFormData, category: val })}
+                    options={[
+                      { value: 'Musik', label: 'Musik' },
+                      { value: 'Perkopian', label: 'Perkopian' },
+                      { value: 'Kebun & Alam', label: 'Kebun & Alam' },
+                      { value: 'Seni & Pameran', label: 'Seni & Pameran' },
+                      { value: 'Kuliner', label: 'Kuliner' },
+                      { value: 'Olahraga & Lari', label: 'Olahraga & Lari' },
+                      { value: 'Teknologi & Seminar', label: 'Teknologi & Seminar' },
+                      { value: 'Umum', label: 'Umum' },
+                    ]}
+                  />
                 </div>
                 <div className="dp-field">
-                  <label>Tanggal & Jam Pelaksanaan *</label>
+                  <label>Tanggal & Jam Mulai *</label>
                   <input
                     type="datetime-local"
                     value={eventFormData.event_date}
+                    max={toLocalDatetimeInput(packageInfo?.rental_end_date || tenant?.rental_end_date) || undefined}
                     onChange={(e) => setEventFormData({ ...eventFormData, event_date: e.target.value })}
                     required
                   />
+                </div>
+                <div className="dp-field">
+                  <label>Tanggal & Jam Berakhir *</label>
+                  <input
+                    type="datetime-local"
+                    value={eventFormData.event_end_date}
+                    min={eventFormData.event_date || undefined}
+                    max={toLocalDatetimeInput(packageInfo?.rental_end_date || tenant?.rental_end_date) || undefined}
+                    onChange={(e) => setEventFormData({ ...eventFormData, event_end_date: e.target.value })}
+                    required
+                  />
+                  {(packageInfo?.rental_end_date || tenant?.rental_end_date) && (
+                    <small style={{ color: 'var(--text-muted)', fontSize: 11.5, marginTop: 4, display: 'block' }}>
+                      Maks. sesuai batas masa sewa:{' '}
+                      <strong>
+                        {new Date(packageInfo?.rental_end_date || tenant?.rental_end_date).toLocaleDateString('id-ID', {
+                          day: 'numeric', month: 'long', year: 'numeric'
+                        })}
+                      </strong>
+                    </small>
+                  )}
                 </div>
                 <div className="dp-field dp-field-full">
                   <label>Banner Poster Acara (URL Gambar)</label>
@@ -622,37 +739,103 @@ export default function EventManager() {
                   </div>
                 </div>
 
-                {/* Theme Color Picker */}
+                {/* Multi-Color Gradient Theme Picker */}
                 <div className="dp-field dp-field-full">
-                  <label>Pilihan Warna Tema Web Ticketing</label>
-                  <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '0 0 10px' }}>
-                    Warna ini akan menjadi pendar gradasi, kartu tiket stub terpilih, dan tombol aksi di halaman tiket publik.
+                  <label>Warna Gradasi Tema Web Pembelian Tiket (Bebas Pilih 2–3 Warna)</label>
+                  <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '0 0 12px' }}>
+                    Kombinasikan 2 atau 3 warna pilihan Anda sendiri. Gradasi ini akan langsung tampil di header event, tombol beli, dan aksen halaman tiket publik.
                   </p>
 
-                  <div className="dp-color-preset-row">
-                    {THEME_PRESETS.map((preset) => (
-                      <button
-                        key={preset.key}
-                        type="button"
-                        className={`dp-preset-circle ${eventFormData.theme_color === preset.key ? 'active' : ''}`}
-                        style={{ background: preset.color }}
-                        onClick={() => setEventFormData({ ...eventFormData, theme_color: preset.key })}
-                        title={preset.name}
-                      >
-                        {eventFormData.theme_color === preset.key && <FiCheck size={14} color={preset.text} />}
-                      </button>
-                    ))}
+                  {(() => {
+                    const colors = parseThemeColors(eventFormData.theme_color);
+                    const gradientCss = buildThemeGradient(eventFormData.theme_color);
+                    const updateColorAt = (idx, hex) => {
+                      const next = [...colors];
+                      next[idx] = hex;
+                      setEventFormData({ ...eventFormData, theme_color: next.join(',') });
+                    };
+                    const toggleThirdColor = () => {
+                      const next = colors.length >= 3 ? colors.slice(0, 2) : [...colors, '#ec4899'];
+                      setEventFormData({ ...eventFormData, theme_color: next.join(',') });
+                    };
 
-                    <div className="dp-custom-color-picker">
-                      <input
-                        type="color"
-                        value={eventFormData.theme_color}
-                        onChange={(e) => setEventFormData({ ...eventFormData, theme_color: e.target.value })}
-                        className="dp-native-color-picker"
-                      />
-                      <span>Pilih Kustom: <strong>{eventFormData.theme_color}</strong></span>
-                    </div>
-                  </div>
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        {/* Live Gradient Preview */}
+                        <div style={{
+                          height: 76,
+                          borderRadius: 14,
+                          background: gradientCss,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '0 20px',
+                          color: '#ffffff',
+                          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)'
+                        }}>
+                          <div>
+                            <div style={{ fontSize: 11, fontWeight: 700, opacity: 0.9, letterSpacing: '0.8px', textTransform: 'uppercase' }}>
+                              Preview Gradasi Web Tiket
+                            </div>
+                            <div style={{ fontSize: 17, fontWeight: 800 }}>
+                              {eventFormData.event_name || 'Nama Event Anda'}
+                            </div>
+                          </div>
+                          <span style={{
+                            padding: '6px 14px',
+                            borderRadius: 999,
+                            background: 'rgba(255,255,255,0.22)',
+                            backdropFilter: 'blur(8px)',
+                            fontSize: 12,
+                            fontWeight: 700
+                          }}>
+                            {colors.length} Warna Gradasi
+                          </span>
+                        </div>
+
+                        {/* Free Custom Color Pickers (2 or 3 colors) */}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                          {colors.map((hex, idx) => (
+                            <label key={idx} className="dp-custom-color-picker" style={{ cursor: 'pointer', padding: '6px 12px' }}>
+                              <input
+                                type="color"
+                                value={hex}
+                                onChange={(e) => updateColorAt(idx, e.target.value)}
+                                className="dp-native-color-picker"
+                              />
+                              <span>Warna {idx + 1}: <strong>{hex.toUpperCase()}</strong></span>
+                            </label>
+                          ))}
+
+                          <button
+                            type="button"
+                            className="dp-action-btn"
+                            onClick={toggleThirdColor}
+                            style={{ padding: '8px 12px', fontSize: 12 }}
+                          >
+                            {colors.length >= 3 ? '− Hapus Warna ke-3' : '+ Tambah Warna ke-3'}
+                          </button>
+                        </div>
+
+                        {/* Optional Quick Inspiration Mixes */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 11.5, color: 'var(--text-tertiary)' }}>Inspirasi cepat:</span>
+                          {THEME_PRESETS.map((preset) => (
+                            <button
+                              key={preset.key}
+                              type="button"
+                              className={`dp-preset-circle ${eventFormData.theme_color === preset.key ? 'active' : ''}`}
+                              style={{ background: buildThemeGradient(preset.key), width: 28, height: 28 }}
+                              onClick={() => setEventFormData({ ...eventFormData, theme_color: preset.key })}
+                              title={preset.name}
+                            >
+                              {eventFormData.theme_color === preset.key && <FiCheck size={13} color="#ffffff" />}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -770,9 +953,9 @@ export default function EventManager() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span className="dp-card-cat"><FiTag size={12} /> {event.category || 'Umum'}</span>
                   {event.theme_color && (
-                    <span className="dp-card-theme-tag" title="Warna Tema Web Tiket">
-                      <span className="dp-theme-dot" style={{ background: event.theme_color }} />
-                      <span>{event.theme_color}</span>
+                    <span className="dp-card-theme-tag" title="Warna Gradasi Tema Web Tiket">
+                      <span className="dp-theme-dot" style={{ background: buildThemeGradient(event.theme_color), width: 14, borderRadius: 4 }} />
+                      <span>Gradasi Tema</span>
                     </span>
                   )}
                   {event.whatsapp_group_url && (
@@ -789,6 +972,7 @@ export default function EventManager() {
                   {event.venue_name || 'Venue'} •{' '}
                   <FiCalendar size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                   {event.event_date ? new Date(event.event_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                  {event.event_end_date ? ` – ${new Date(event.event_end_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
                 </p>
               </div>
 

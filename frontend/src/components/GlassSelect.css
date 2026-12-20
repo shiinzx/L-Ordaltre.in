@@ -1,0 +1,203 @@
+/* ==========================================================================
+   GLASS SELECT — FROSTED GLASS CUSTOM DROPDOWN (LIGHT & DARK MODE)
+   ========================================================================== */
+
+.gs-wrap {
+  position: relative;
+  display: inline-block;
+  min-width: 185px;
+}
+
+.gs-wrap.gs-full {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.gs-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  background: rgba(18, 23, 34, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-primary, #f8fafc);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: all 0.18s ease;
+}
+
+[data-theme="light"] .gs-trigger {
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04), inset 0 1px 0 #ffffff;
+}
+
+.gs-trigger:hover {
+  border-color: rgba(94, 173, 182, 0.45);
+}
+
+.gs-open .gs-trigger {
+  border-color: #5eadb6;
+  box-shadow: 0 0 0 3px rgba(94, 173, 182, 0.18);
+}
+
+.gs-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gs-trigger-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.gs-left-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-secondary, #64748b);
+  flex-shrink: 0;
+}
+
+.gs-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gs-placeholder {
+  opacity: 0.6;
+}
+
+.gs-chevron {
+  flex-shrink: 0;
+  color: var(--text-secondary, #64748b);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gs-chevron-rot {
+  transform: rotate(180deg);
+  color: #3d8a93;
+}
+
+.gs-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Floating Frosted Popover Menu */
+.gs-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  right: 0;
+  min-width: 100%;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 15px;
+  z-index: 300;
+  background: rgba(18, 24, 36, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  animation: gsDropIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+[data-theme="light"] .gs-menu {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 18px 44px rgba(15, 23, 42, 0.12),
+    0 2px 8px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 #ffffff;
+}
+
+.gs-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary, #e2e8f0);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+[data-theme="light"] .gs-option {
+  color: #1e293b;
+}
+
+.gs-option:hover {
+  background: rgba(94, 173, 182, 0.12);
+}
+
+.gs-option-active {
+  background: rgba(94, 173, 182, 0.16) !important;
+  color: #5eadb6 !important;
+  font-weight: 700;
+}
+
+[data-theme="light"] .gs-option-active {
+  background: rgba(94, 173, 182, 0.15) !important;
+  color: #2f757e !important;
+}
+
+.gs-option-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.gs-check {
+  flex-shrink: 0;
+  color: #3d8a93;
+}
+
+[data-theme="dark"] .gs-check {
+  color: #7ec8d0;
+}
+
+.gs-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+@keyframes gsDropIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

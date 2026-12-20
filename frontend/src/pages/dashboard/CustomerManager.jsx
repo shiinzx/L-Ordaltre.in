@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
+import GlassSelect from '../../components/GlassSelect';
 import {
   FiUsers,
   FiCheckCircle,
@@ -151,12 +152,12 @@ export default function CustomerManager() {
   // Uses the staff check-in endpoint with the EO's tenant scope.
   const handleToggleCheckIn = async (customer) => {
     if (customer.ticket_status === 'SUDAH CHECK-IN (USED)') {
-      alert(`⚠️ PERINGATAN GATE SECURITY:\nTiket ini SUDAH DIGUNAKAN pada ${new Date(customer.scanned_at || customer.created_at).toLocaleString('id-ID')}.\nSistem menolak duplikasi scan tiket untuk mencegah kecurangan.`);
+      showToast(`⚠️ Tiket ini SUDAH DIGUNAKAN pada ${new Date(customer.scanned_at || customer.created_at).toLocaleString('id-ID')}. Duplikasi scan ditolak.`);
       return;
     }
 
     if (customer.ticket_status === 'REFUND') {
-      alert('Tiket ini berstatus REFUND dan tidak dapat digunakan untuk masuk gate.');
+      showToast('⚠️ Tiket ini berstatus REFUND dan tidak dapat digunakan untuk masuk gate.');
       return;
     }
 
@@ -183,7 +184,7 @@ export default function CustomerManager() {
   // Export CSV
   const handleExportCSV = () => {
     if (filteredCustomers.length === 0) {
-      alert('Tidak ada data pelanggan untuk diunduh.');
+      showToast('⚠️ Tidak ada data pelanggan untuk diunduh.');
       return;
     }
 
@@ -333,19 +334,15 @@ export default function CustomerManager() {
 
         <div className="cm-filter-inputs">
           {/* Filter by Event */}
-          <div className="cm-select-wrap">
-            <FiFilter size={14} className="cm-input-icon" />
-            <select
-              value={selectedEvent}
-              onChange={(e) => setSelectedEvent(e.target.value)}
-              className="cm-select"
-            >
-              <option value="ALL">Semua Event ({uniqueEvents.length})</option>
-              {uniqueEvents.map(evName => (
-                <option key={evName} value={evName}>{evName}</option>
-              ))}
-            </select>
-          </div>
+          <GlassSelect
+            value={selectedEvent}
+            onChange={setSelectedEvent}
+            icon={<FiFilter size={14} />}
+            options={[
+              { value: 'ALL', label: `Semua Event (${uniqueEvents.length})` },
+              ...uniqueEvents.map(evName => ({ value: evName, label: evName }))
+            ]}
+          />
 
           {/* Search Query */}
           <div className="cm-search-wrap">

@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useUiFeedback } from '../../context/UiFeedbackContext';
 import api from '../../services/api';
+import GlassSelect from '../../components/GlassSelect';
 import { FiPlus, FiCopy, FiTrash2, FiSmartphone, FiCheck, FiAlertTriangle, FiX } from 'react-icons/fi';
 import './DashPages.css';
 
@@ -12,6 +14,7 @@ const ATT_LABEL = {
 
 export default function StaffManager() {
   const { tenant } = useAuth();
+  const { showConfirm, showToast } = useUiFeedback();
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -138,14 +141,25 @@ export default function StaffManager() {
   };
 
   const handleDeleteStaff = async (staffId, staffName) => {
-    if (!window.confirm(`Hapus akses staff "${staffName}"?`)) return;
+    const ok = await showConfirm({
+      title: 'Hapus Akun Staff?',
+      message: `Hapus akses scanner & login untuk staff "${staffName}"?`,
+      confirmText: 'Ya, Hapus Staff',
+      cancelText: 'Batal',
+      variant: 'danger'
+    });
+    if (!ok) return;
 
     try {
       await api.delete(`/staff/${tenantId}/${staffId}`);
-      setFeedback({ type: 'success', text: `Staff "${staffName}" berhasil dihapus` });
+      const msg = `Staff "${staffName}" berhasil dihapus.`;
+      setFeedback({ type: 'success', text: msg });
+      showToast(msg, 'success');
       loadStaff();
     } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.message || 'Gagal menghapus staff' });
+      const errMsg = err.response?.data?.message || 'Gagal menghapus staff';
+      setFeedback({ type: 'error', text: errMsg });
+      showToast(errMsg, 'error');
     }
   };
 
@@ -191,10 +205,15 @@ export default function StaffManager() {
             </div>
             <div className="dp-field">
               <label>Role Operasional</label>
-              <select value={role} onChange={(e) => setRole(e.target.value)}>
-                <option value="SCANNER">SCANNER (Pintu Masuk / Gate)</option>
-                <option value="ADMIN">ADMIN OPERASIONAL</option>
-              </select>
+              <GlassSelect
+                fullWidth
+                value={role}
+                onChange={setRole}
+                options={[
+                  { value: 'SCANNER', label: 'SCANNER (Pintu Masuk / Gate)', dotColor: '#22c55e' },
+                  { value: 'ADMIN', label: 'ADMIN OPERASIONAL', dotColor: '#5eadb6' },
+                ]}
+              />
             </div>
           </div>
           <div className="dp-form-actions">
@@ -215,12 +234,17 @@ export default function StaffManager() {
         <div className="dp-form-grid">
           <div className="dp-field">
             <label>Event</label>
-            <select value={attEventId} onChange={(e) => setAttEventId(e.target.value)}>
-              {events.length === 0 && <option value="">Belum ada event</option>}
-              {events.map(ev => (
-                <option key={ev.event_id} value={ev.event_id}>{ev.event_name}</option>
-              ))}
-            </select>
+            <GlassSelect
+              fullWidth
+              value={attEventId}
+              onChange={setAttEventId}
+              placeholder="Belum ada event"
+              options={
+                events.length === 0
+                  ? [{ value: '', label: 'Belum ada event' }]
+                  : events.map(ev => ({ value: ev.event_id, label: ev.event_name }))
+              }
+            />
           </div>
           <div className="dp-field">
             <label>Tanggal Tugas</label>

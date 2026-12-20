@@ -1003,6 +1003,142 @@ const resetTenantPassword = async (req, res) => {
   }
 };
 
+// =========================================================================
+// GET /api/admin/history — Chronological Platform Activity History
+// Aggregates real events from tenant lifecycle, events, orders & check-ins
+// =========================================================================
+const getAdminHistory = async (req, res) => {
+  try {
+    const timeline = [];
+
+    // 1. Tenant registrations, approvals, rejections & blocks
+    const [tenants] = await pool.query(
+      `SELECT t.tenant_id, t.name, t.contact_name, t.email, t.tenant_username, t.domain_name,
+              t.package_id, t.created_at, t.approved_at, t.rejected_at, t.reject_reason,
+              t.blocked_at, t.block_reason, t.block_note, t.email_delivery_status,
+              tb.tenant_status
+       FROM tenant t
+       LEFT JOIN tenant_billing tb ON t.tenant_id = tb.tenant_id
+       ORDER BY t.created_at DESC
+       LIMIT 100`
+    );
+
+    for (const t of tenants) {
+      if (t.created_at) {
+        timeline.push({
+          id: `reg-${t.tenant_id}`,
+          type: 'REGISTRATION',
+          title: `Pendaftaran EO Baru: ${t.name}`,
+          detail: `${t.contact_name || t.name} (${t.email}) mendaftar paket ${t.package_id || 'STANDARD'}.`,
+          actor: t.contact_name || t.name,
+          status: t.tenant_status || 'PENDING_PROVISION',
+          timestamp: t.created_at,
+        });
+      }
+      if (t.approved_at) {
+        timeline.push({
+          id: `app-${t.tenant_id}`,
+          type: 'PROVISION',
+          title: `Akun EO Disetujui: ${t.name}`,
+          detail: `Username ${t.tenant_username || '-'} · Domain ${t.domain_name || '-'} · Email: ${t.email_delivery_status || 'N/A'}`,
+          actor: 'Super Admin',
+          status: 'ACTIVE',
+          timestamp: t.approved_at,
+        });
+      }
+      if (t.rejected_at) {
+        timeline.push({
+          id: `rej-${t.tenant_id}`,
+          type: 'BLOCK',
+          title: `Pendaftaran EO Ditolak: ${t.name}`,
+          detail: `Alasan: ${t.reject_reason || 'Tidak memenuhi syarat'}`,
+          actor: 'Super Admin',
+          status: 'REJECTED',
+          timestamp: t.rejected_at,
+        });
+      }
+      if (t.blocked_at) {
+        timeline.push({
+          id: `blk-${t.tenant_id}`,
+          type: 'BLOCK',
+          title: `Akun EO Diblokir: ${t.name}`,
+          detail: `Alasan: ${t.block_reason || 'Pelanggaran kebijakan platform'}${t.block_note ? ` · Catatan: ${t.block_note}` : ''}`,
+          actor: 'Super Admin',
+          status: 'BLOCKED',
+          timestamp: t.blocked_at,
+        });
+      }
+    }
+
+    // 2. Events created by EOs
+    const [events] = await pool.query(
+      `SELECT e.event_id, e.event_name, e.category, e.venue_name, e.is_active, e.created_at, t.name AS eo_name
+       FROM event e
+       LEFT JOIN tenant t ON e.tenant_id = t.tenant_id
+       ORDER BY e.created_at DESC
+       LIMIT 60`
+    );
+
+    for (const ev of events) {
+      if (ev.created_at) {
+        timeline.push({
+          id: `evt-${ev.event_id}`,
+          type: 'EVENT',
+          title: `Event Diterbitkan: ${ev.event_name}`,
+          detail: `EO: ${ev.eo_name || '-'} · Kategori: ${ev.category || 'Umum'} · Venue: ${ev.venue_name || '-'}`,
+          actor: ev.eo_name || 'EO',
+          status: ev.is_active ? 'AKTIF' : 'NONAKTIF',
+          timestamp: ev.created_at,
+        });
+      }
+    }
+
+    // 3. Recent Ticket Check-ins (Gate Scans)
+    try {
+      const [scans] = await pool.query(
+        `SELECT tk.ticket_id, tk.short_code, tk.checked_in_at, e.event_name, t.name AS eo_name,
+                c.full_name AS buyer_name, s.staff_name
+         FROM ticket tk
+         LEFT JOIN orders o ON tk.order_id = o.order_id
+         LEFT JOIN customer c ON o.customer_id = c.customer_id
+         LEFT JOIN ticket_tier tt ON tk.tier_id = tt.tier_id
+         LEFT JOIN event e ON tt.event_id = e.event_id
+         LEFT JOIN tenant t ON e.tenant_id = t.tenant_id
+         LEFT JOIN staff s ON tk.scanned_by_staff_id = s.staff_id
+         WHERE tk.checked_in_at IS NOT NULL
+         ORDER BY tk.checked_in_at DESC
+         LIMIT 60`
+      );
+
+      for (const sc of scans) {
+        timeline.push({
+          id: `scan-${sc.ticket_id}`,
+          type: 'CHECKIN',
+          title: `Check-In Tiket ${sc.short_code || ''}`,
+          detail: `Pembeli: ${sc.buyer_name || '-'} · Event: ${sc.event_name || '-'} · Scanner: ${sc.staff_name || 'Gate Staff'}`,
+          actor: sc.staff_name || 'Gate Staff',
+          status: 'USED',
+          timestamp: sc.checked_in_at,
+        });
+      }
+    } catch (scanErr) {
+      // Optional join safeguard if schema differs slightly
+      console.warn('History check-in query skipped:', scanErr.message);
+    }
+
+    // Sort newest first
+    timeline.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+    res.json({
+      success: true,
+      data: timeline.slice(0, 150)
+    });
+  } catch (error) {
+    console.error('Get admin history error:', error);
+    res.status(500).json({ success: false, message: 'Server error saat memuat riwayat aktivitas' });
+  }
+};
+
 module.exports = {
   getDashboardStats,
   getPendingTenants,
@@ -1015,5 +1151,6 @@ module.exports = {
   updateTenantPackage,
   getBuyersAudit,
   createTenantAccount,
-  resetTenantPassword
+  resetTenantPassword,
+  getAdminHistory
 };

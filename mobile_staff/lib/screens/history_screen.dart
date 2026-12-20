@@ -22,6 +22,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text(
           'Riwayat Scan',
@@ -29,25 +30,37 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'Muat ulang riwayat',
+            icon: const Icon(Icons.refresh_rounded, color: Color(0xFF3D8A93)),
+            onPressed: () => context.read<StatsProvider>().refreshAll(),
+          ),
+        ],
       ),
       body: Consumer<StatsProvider>(
         builder: (context, provider, child) {
           if (provider.isLoading && provider.history.isEmpty) {
             return const Center(
-              child: CircularProgressIndicator(color: Color(0xFF64ADC4)),
+              child: CircularProgressIndicator(color: Color(0xFF3D8A93)),
             );
           }
 
           if (provider.history.isEmpty) {
-            return const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
+            return RefreshIndicator(
+              color: const Color(0xFF3D8A93),
+              onRefresh: () => provider.refreshAll(),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: const [
+                  SizedBox(height: 180),
                   Icon(Icons.history_rounded, size: 64, color: Colors.black12),
                   SizedBox(height: 16),
-                  Text(
-                    'Belum ada riwayat scan',
-                    style: TextStyle(color: Colors.grey, fontSize: 16),
+                  Center(
+                    child: Text(
+                      'Belum ada riwayat scan',
+                      style: TextStyle(color: Colors.grey, fontSize: 16),
+                    ),
                   ),
                 ],
               ),
@@ -55,7 +68,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           }
 
           return RefreshIndicator(
-            color: const Color(0xFF64ADC4),
+            color: const Color(0xFF3D8A93),
             onRefresh: () => provider.refreshAll(),
             child: ListView.builder(
               padding: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 100),
@@ -124,7 +137,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         if (item.gateName != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
-                            child: Text('Gate: ${item.gateName}', style: const TextStyle(color: Color(0xFF64ADC4), fontWeight: FontWeight.w600, fontSize: 12)),
+                            child: Text('Gate: ${item.gateName}', style: const TextStyle(color: Color(0xFF3D8A93), fontWeight: FontWeight.w600, fontSize: 12)),
                           ),
                         const SizedBox(height: 4),
                         Text(formattedDate, style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),

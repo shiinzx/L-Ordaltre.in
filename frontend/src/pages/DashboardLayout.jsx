@@ -37,35 +37,17 @@ export default function DashboardLayout() {
 
   return (
     <div className="dashboard-layout">
-      {/* Sidebar */}
+      {/* Floating Glassmorphism Pill Sidebar */}
       <aside className={`dash-sidebar ${sidebarOpen ? 'dash-sidebar-open' : ''}`}>
         <div className="dash-sidebar-header">
-          <a href="/" className="dash-logo">
-            <div className="logo-icon"><span>L</span></div>
-            <span className="logo-text">L'OrdalTre<span className="logo-dot">.in</span></span>
+          <a href="/" className="dash-logo" title="L'OrdalTre.in">
+            <div className="dash-brand-orb"><span>L</span></div>
+            <span className="dash-brand-wordmark">L'OrdalTre<span className="logo-dot">.in</span></span>
           </a>
           <button className="dash-sidebar-close" onClick={() => setSidebarOpen(false)}>
             <FiX size={20} />
           </button>
         </div>
-
-        <div className="dash-tenant-badge-box">
-          <div className="dash-tenant-pkg" style={{ borderColor: `${pkgInfo.color}40`, background: `${pkgInfo.color}15`, color: pkgInfo.color }}>
-            <FiShield size={13} />
-            <span>{pkgInfo.name}</span>
-          </div>
-          <a
-            href={`/t/${tenant?.domain_name || 'budi'}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="dash-sidebar-live-link"
-          >
-            <span>Web Tiket Publik</span>
-            <FiExternalLink size={13} />
-          </a>
-        </div>
-
-        <div className="dash-sidebar-label">MENU</div>
 
         <nav className="dash-nav">
           {NAV_ITEMS.map(item => (
@@ -74,22 +56,36 @@ export default function DashboardLayout() {
               to={item.path}
               end={item.end}
               className={({ isActive }) => `dash-nav-item ${isActive ? 'dash-nav-active' : ''}`}
+              data-tooltip={item.label}
+              title={item.label}
               onClick={() => setSidebarOpen(false)}
             >
-              <item.icon size={18} />
-              <span>{item.label}</span>
+              <span className="dash-nav-icon-wrap"><item.icon size={19} /></span>
+              <span className="dash-nav-label">{item.label}</span>
             </NavLink>
           ))}
         </nav>
 
         <div className="dash-sidebar-footer">
-          <button className="dash-nav-item" onClick={toggleTheme}>
-            {theme === 'dark' ? <FiSun size={18} /> : <FiMoon size={18} />}
-            <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+          <button
+            className="dash-nav-item"
+            onClick={toggleTheme}
+            data-tooltip={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+            title={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+          >
+            <span className="dash-nav-icon-wrap">
+              {theme === 'dark' ? <FiSun size={18} /> : <FiMoon size={18} />}
+            </span>
+            <span className="dash-nav-label">{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
           </button>
-          <button className="dash-nav-item dash-logout" onClick={handleLogout}>
-            <FiLogOut size={18} />
-            <span>Keluar</span>
+          <button
+            className="dash-nav-item dash-logout"
+            onClick={handleLogout}
+            data-tooltip="Keluar"
+            title="Keluar"
+          >
+            <span className="dash-nav-icon-wrap"><FiLogOut size={18} /></span>
+            <span className="dash-nav-label">Keluar</span>
           </button>
         </div>
       </aside>
@@ -104,12 +100,18 @@ export default function DashboardLayout() {
             <FiMenu size={20} />
           </button>
           <div className="dash-topbar-info">
-            <h2 className="dash-topbar-title">Dashboard</h2>
+            <div className="dash-topbar-title-row">
+              <h2 className="dash-topbar-title">Dashboard</h2>
+              <span className="dash-tenant-pkg" style={{ borderColor: `${pkgInfo.color}38`, background: `${pkgInfo.color}14`, color: pkgInfo.color }}>
+                <FiShield size={11} />
+                <span>{pkgInfo.name}</span>
+              </span>
+            </div>
             <span className="dash-topbar-domain">{domain}</span>
           </div>
           <div className="dash-topbar-right">
             <a
-              href={`/t/${tenant?.domain_name || 'budi'}`}
+              href={`/t/${tenant?.domain_name || ''}`}
               target="_blank"
               rel="noopener noreferrer"
               className="dash-quick-ticket-btn"

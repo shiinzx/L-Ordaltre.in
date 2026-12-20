@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
+import GlassSelect from '../../components/GlassSelect';
 import { FiSave, FiUpload, FiGlobe, FiKey, FiRefreshCw, FiCheck, FiAlertTriangle, FiX, FiLock } from 'react-icons/fi';
 import './DashPages.css';
 
@@ -259,10 +260,15 @@ export default function SettingsPage() {
           <div className="dp-form-grid">
             <div className="dp-field">
               <label>Provider Gateway</label>
-              <select value={pgProvider} onChange={(e) => setPgProvider(e.target.value)}>
-                <option value="MIDTRANS">MIDTRANS</option>
-                <option value="XENDIT">XENDIT</option>
-              </select>
+              <GlassSelect
+                fullWidth
+                value={pgProvider}
+                onChange={setPgProvider}
+                options={[
+                  { value: 'MIDTRANS', label: 'MIDTRANS', dotColor: '#3d8a93' },
+                  { value: 'XENDIT', label: 'XENDIT', dotColor: '#5eadb6' },
+                ]}
+              />
             </div>
             <div className="dp-field">
               <label>Server Key</label>

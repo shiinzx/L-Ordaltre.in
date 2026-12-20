@@ -6,7 +6,7 @@ import {
   FiCreditCard, FiCheck, FiX, FiLock, FiMinus, FiPlus, FiSmartphone,
   FiUser, FiMail, FiPhone, FiInfo, FiChevronDown, FiStar, FiHeart,
   FiCompass, FiHelpCircle, FiArrowLeft, FiSun, FiMoon, FiSearch,
-  FiGrid, FiLogIn, FiLogOut, FiDownload, FiNavigation
+  FiGrid, FiLogIn, FiLogOut, FiDownload, FiNavigation, FiChevronLeft, FiChevronRight
 } from 'react-icons/fi';
 import {
   FaWhatsapp, FaInstagram, FaTiktok, FaTwitter, FaFacebook,
@@ -14,12 +14,16 @@ import {
 } from 'react-icons/fa';
 import api from '../../services/api';
 import { useCustomer, getPendingCheckout, setPendingCheckout } from '../../context/CustomerContext';
+import { useUiFeedback } from '../../context/UiFeedbackContext';
+import WaitingRoomGate from '../../components/WaitingRoomGate';
+import AiChatWidget from '../../components/AiChatWidget';
 import './PublicEventPage.css';
 
 export default function PublicEventPage() {
   const { eventId, domain } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { showToast } = useUiFeedback();
 
   // Selected event ID query param or route param
   const activeEventQueryId = searchParams.get('event') || eventId;
@@ -320,11 +324,12 @@ export default function PublicEventPage() {
     return () => clearInterval(interval);
   }, [currentEvent]);
 
-  // Check if current event has ended (event date passed)
+  // Check if current event has ended (event end date passed)
   const isEventEnded = useMemo(() => {
-    if (!currentEvent?.event_date) return false;
-    return new Date(currentEvent.event_date).getTime() < Date.now();
-  }, [currentEvent?.event_date]);
+    const endRef = currentEvent?.event_end_date || currentEvent?.event_date;
+    if (!endRef) return false;
+    return new Date(endRef).getTime() < Date.now();
+  }, [currentEvent?.event_date, currentEvent?.event_end_date]);
 
   // Filtered social media list (only EO entered channels)
   const eventSocialList = useMemo(() => {
@@ -593,7 +598,7 @@ export default function PublicEventPage() {
     }
 
     if (!selectedTier) {
-      alert('Silakan pilih kategori tiket yang diinginkan terlebih dahulu.');
+      showToast('Silakan pilih kategori tiket yang diinginkan terlebih dahulu.', 'warning');
       return;
     }
 
@@ -622,6 +627,7 @@ export default function PublicEventPage() {
       }
 
       setCreatedOrder(res.data.data);
+      try { localStorage.setItem('lordaltre_last_order_id', res.data.data.order_id); } catch {}
       setCheckoutModal(true);
     } catch (err) {
       setOrderError(err.response?.data?.message || err.message || 'Gagal membuat order. Coba lagi.');
@@ -630,23 +636,78 @@ export default function PublicEventPage() {
     }
   };
 
+  // Dynamically load Midtrans Snap.js and open official Midtrans payment popup
+  const handleOpenMidtransSnap = () => {
+    const pg = createdOrder?.payment_gateway;
+    if (!pg?.snap_token) return;
+    setOrderError('');
+
+    const launchSnap = () => {
+      if (window.snap && typeof window.snap.pay === 'function') {
+        window.snap.pay(pg.snap_token, {
+          onSuccess: () => {
+            handleCheckPaymentStatus();
+          },
+          onPending: () => {
+            showToast('Pembayaran menunggu penyelesaian. Klik "Cek Status" setelah transfer.', 'info');
+          },
+          onError: () => {
+            setOrderError('Pembayaran gagal diproses oleh Midtrans. Silakan coba lagi.');
+          },
+          onClose: () => {
+            // Buyer closed popup without finishing; they can reopen anytime
+          }
+        });
+      } else if (pg.checkout_url) {
+        window.open(pg.checkout_url, '_blank', 'noopener,noreferrer');
+      }
+    };
+
+    if (window.snap) {
+      launchSnap();
+      return;
+    }
+
+    const existing = document.getElementById('midtrans-snap-script');
+    if (existing) {
+      existing.addEventListener('load', launchSnap, { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = 'midtrans-snap-script';
+    script.src = pg.snap_js_url || 'https://app.sandbox.midtrans.com/snap/snap.js';
+    script.setAttribute('data-client-key', pg.client_key || '');
+    script.async = true;
+    script.onload = launchSnap;
+    script.onerror = () => {
+      if (pg.checkout_url) {
+        window.open(pg.checkout_url, '_blank', 'noopener,noreferrer');
+      } else {
+        setOrderError('Gagal memuat Midtrans Snap. Cek koneksi internet atau Client Key.');
+      }
+    };
+    document.body.appendChild(script);
+  };
+
   // Buyer confirms payment done in the gateway app → poll backend order status
-  // until the gateway webhook marks it PAID (tickets issued), then open e-ticket.
+  // until the gateway webhook or live Midtrans status check marks it PAID.
   const handleCheckPaymentStatus = async () => {
     if (!createdOrder?.order_id) return;
     setIsProcessingPayment(true);
     setOrderError('');
     stopOrderPolling();
 
+    const isRealMidtrans = createdOrder?.payment_gateway?.mode === 'MIDTRANS_SNAP';
+
     const checkOnce = async () => {
       try {
-        let res = await api.get(`/orders/status/${createdOrder.order_id}`);
+        let res = await api.get(`/orders/status/${createdOrder.order_id}?confirm_sandbox=1&_t=${Date.now()}`);
         let order = res.data?.data;
         if (!order) throw new Error('Order tidak ditemukan');
 
-        // In sandbox / sample environment: if still PENDING when clicking verify,
-        // trigger webhook simulation so order completes with full tickets & QR code
-        if (order.order_status === 'PENDING') {
+        // Local simulation fallback ONLY when Midtrans keys are not yet configured in .env
+        if (order.order_status === 'PENDING' && !isRealMidtrans) {
           try {
             await api.post('/orders/webhook/payment', {
               order_id: createdOrder.order_id,
@@ -734,14 +795,49 @@ export default function PublicEventPage() {
     }
   ];
 
-  const currentThemeAccent = currentEvent?.theme_color || '#5eadb6';
+  // Unified multi-color gradient theme_color across BOTH Portal Homepage & Event Detail
+  const activeThemeSource =
+    currentEvent?.theme_color ||
+    (Array.isArray(eventsList) ? eventsList.find((e) => e.theme_color)?.theme_color : null) ||
+    '#0e7490,#38bdf8';
+  const rawThemeColors = activeThemeSource
+    .split(',')
+    .map(c => c.trim())
+    .filter(c => /^#[0-9a-fA-F]{3,8}$/.test(c));
+  const themeColor1 = rawThemeColors[0] || '#0e7490';
+  const themeColor2 = rawThemeColors[1] || themeColor1;
+  const themeColor3 = rawThemeColors[2] || null;
+  const currentThemeAccent = themeColor1;
+  const currentThemeGradient = themeColor3
+    ? `linear-gradient(135deg, ${themeColor1} 0%, ${themeColor2} 50%, ${themeColor3} 100%)`
+    : rawThemeColors.length >= 2
+      ? `linear-gradient(135deg, ${themeColor1} 0%, ${themeColor2} 100%)`
+      : `linear-gradient(135deg, ${themeColor1} 0%, ${themeColor1}cc 100%)`;
+
+  const waitingRoomScope = activeEventQueryId
+    ? `event:${activeEventQueryId}`
+    : domain
+      ? `tenant:${domain}`
+      : 'portal:global';
 
   return (
+    <WaitingRoomGate
+      scope={waitingRoomScope}
+      portalTitle={currentEvent?.event_name || tenantInfo.ticketing_site_title || "L'OrdalTre.in Ticket Portal"}
+      themeMode={themeMode}
+      themeGradient={currentThemeGradient}
+      themeAccent={currentThemeAccent}
+    >
     <div
       className={`pe-cinema-page pe-theme-${themeMode}`}
       style={{
         '--pe-theme-accent': currentThemeAccent,
-        '--pe-theme-glow': `${currentThemeAccent}55`
+        '--pe-theme-accent-2': themeColor2,
+        '--pe-theme-gradient': currentThemeGradient,
+        '--pe-theme-glow': `${themeColor1}33`,
+        '--pe-theme-glow-2': `${themeColor2}33`,
+        '--pe-theme-tint': `${themeColor1}18`,
+        '--pe-theme-border': `${themeColor1}40`
       }}
     >
       {/* Dynamic Ambient Mesh Glows */}
@@ -894,29 +990,27 @@ export default function PublicEventPage() {
                         ? Math.min(...evt.tiers.map(t => parseFloat(t.price)))
                         : null);
 
-                  const isEvtEnded = evt.event_date ? new Date(evt.event_date).getTime() < Date.now() : false;
+                  const evtEndRef = evt.event_end_date || evt.event_date;
+                const isEvtEnded = evtEndRef ? new Date(evtEndRef).getTime() < Date.now() : false;
 
                   return (
                     <div
                       key={evt.event_id}
-                      className={`pe-cinema-event-card glass-card ${isEvtEnded ? 'pe-card-is-ended' : ''}`}
+                      className={`pe-cinema-event-card pe-mobile-ticket-card ${isEvtEnded ? 'pe-card-is-ended' : ''}`}
                       onClick={() => handleSelectEvent(evt)}
                     >
-                      {/* Poster Image Container */}
-                      <div className="pe-card-poster-wrap">
+                      {/* Top Poster Half of Cinema Ticket */}
+                      <div className="pe-ticket-poster-wrap">
                         <img
                           src={evt.event_images || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800'}
                           alt={evt.event_name}
-                          className="pe-card-poster-img"
+                          className="pe-ticket-poster-img"
                           onError={(e) => {
                             e.target.src = 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800';
                           }}
                         />
-                        <div className="pe-card-overlay-gradient" />
+                        <div className="pe-ticket-poster-fade" />
                         <span className="pe-card-category-badge">{evt.category || 'Event'}</span>
-                        {String(evt.event_id).startsWith('ev-') && (
-                          <span className="pe-card-new-badge">✨ BARU DIBUAT</span>
-                        )}
                         {isEvtEnded ? (
                           <div className="pe-card-ended-pill">
                             ACARA SELESAI
@@ -926,65 +1020,97 @@ export default function PublicEventPage() {
                             <span className="pe-pulse-dot" /> LIVE TICKETING
                           </div>
                         )}
+                        <div className="pe-ticket-poster-title-overlay">
+                          <h3>{evt.event_name}</h3>
+                        </div>
                       </div>
 
-                      {/* Card Content */}
-                      <div className="pe-card-details">
-                        <h3 className="pe-card-title">{evt.event_name}</h3>
+                      {/* Perforated Dashed Tear-Line aligned with Left/Right Ticket Notches */}
+                      <div className="pe-ticket-tear-line" aria-hidden="true" />
 
-                        <div className="pe-card-meta-list">
-                          <div className="pe-card-meta-item">
-                            <FiCalendar size={14} />
-                            <span>
+                      {/* Bottom Cinema Ticket Stub (2x2 Info + Barcode + CTA) */}
+                      <div className="pe-ticket-stub-body">
+                        <div className="pe-ticket-stub-grid">
+                          <div className="pe-stub-cell">
+                            <span className="pe-stub-lbl">Date:</span>
+                            <strong>
                               {evt.event_date ? new Date(evt.event_date).toLocaleDateString('id-ID', {
                                 day: 'numeric', month: 'short', year: 'numeric'
                               }) : 'Segera Hadir'}
-                            </span>
+                            </strong>
                           </div>
-                          <div className="pe-card-meta-item">
-                            <FiMapPin size={14} />
-                            <span className="pe-meta-venue">{evt.venue_name || 'Venue Acara'}</span>
+                          <div className="pe-stub-cell align-right">
+                            <span className="pe-stub-lbl">Harga:</span>
+                            <strong className="pe-stub-accent">
+                              {isEvtEnded
+                                ? 'Ditutup'
+                                : minPrice != null
+                                ? (Number(minPrice) === 0 ? 'GRATIS' : formatCurrency(minPrice))
+                                : 'Segera Hadir'}
+                            </strong>
+                          </div>
+                          <div className="pe-stub-cell">
+                            <span className="pe-stub-lbl">Venue:</span>
+                            <strong>{evt.venue_name || 'Venue Acara'}</strong>
+                          </div>
+                          <div className="pe-stub-cell align-right">
+                            <span className="pe-stub-lbl">Status:</span>
+                            <strong className={isEvtEnded ? 'pe-stub-ended-txt' : 'pe-stub-live-txt'}>
+                              {isEvtEnded ? 'Selesai' : 'Tersedia'}
+                            </strong>
                           </div>
                         </div>
 
-                        <p className="pe-card-snippet">
-                          {evt.description ? evt.description.slice(0, 95) + '...' : 'Pemesanan tiket resmi terverifikasi.'}
-                        </p>
-
-                        {/* Card Footer: Price & CTA */}
-                        <div className="pe-card-footer">
-                          <div className="pe-card-price-block">
-                            <span className="lbl">{isEvtEnded ? 'Status Tiket' : 'Mulai Dari'}</span>
-                            <span className="price">
-                              {isEvtEnded ? (
-                                <span style={{ color: '#94a3b8', fontSize: '14px' }}>Penjualan Ditutup</span>
-                              ) : (
-                                minPrice != null ? (Number(minPrice) === 0 ? 'GRATIS' : formatCurrency(minPrice)) : 'Segera Hadir'
-                              )}
-                            </span>
-                          </div>
-                          {isEvtEnded ? (
-                            <button
-                              className="btn-cinema-outline pe-btn-card-select ended-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleSelectEvent(evt);
-                              }}
-                            >
-                              Lihat Acara <FiArrowRight size={14} />
-                            </button>
-                          ) : (
-                            <button
-                              className="btn-cinema-gold pe-btn-card-select"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleSelectEvent(evt);
-                              }}
-                            >
-                              Beli Tiket <FiArrowRight size={14} />
-                            </button>
-                          )}
+                        {/* Crisp 1D Cinema Ticket Barcode */}
+                        <div className="pe-ticket-barcode" aria-hidden="true">
+                          <svg viewBox="0 0 220 38" preserveAspectRatio="none">
+                            <rect x="2" y="0" width="3" height="38" />
+                            <rect x="8" y="0" width="1.5" height="38" />
+                            <rect x="13" y="0" width="4" height="38" />
+                            <rect x="21" y="0" width="2" height="38" />
+                            <rect x="26" y="0" width="1.5" height="38" />
+                            <rect x="31" y="0" width="5" height="38" />
+                            <rect x="40" y="0" width="2" height="38" />
+                            <rect x="45" y="0" width="3.5" height="38" />
+                            <rect x="52" y="0" width="1.5" height="38" />
+                            <rect x="57" y="0" width="2.5" height="38" />
+                            <rect x="63" y="0" width="5" height="38" />
+                            <rect x="72" y="0" width="1.5" height="38" />
+                            <rect x="77" y="0" width="3" height="38" />
+                            <rect x="84" y="0" width="2" height="38" />
+                            <rect x="89" y="0" width="4.5" height="38" />
+                            <rect x="97" y="0" width="1.5" height="38" />
+                            <rect x="102" y="0" width="3" height="38" />
+                            <rect x="109" y="0" width="5" height="38" />
+                            <rect x="118" y="0" width="1.5" height="38" />
+                            <rect x="123" y="0" width="2.5" height="38" />
+                            <rect x="129" y="0" width="4" height="38" />
+                            <rect x="137" y="0" width="2" height="38" />
+                            <rect x="143" y="0" width="1.5" height="38" />
+                            <rect x="148" y="0" width="5" height="38" />
+                            <rect x="157" y="0" width="2" height="38" />
+                            <rect x="163" y="0" width="3.5" height="38" />
+                            <rect x="170" y="0" width="1.5" height="38" />
+                            <rect x="175" y="0" width="4" height="38" />
+                            <rect x="183" y="0" width="2" height="38" />
+                            <rect x="189" y="0" width="3" height="38" />
+                            <rect x="196" y="0" width="1.5" height="38" />
+                            <rect x="201" y="0" width="4.5" height="38" />
+                            <rect x="209" y="0" width="2" height="38" />
+                            <rect x="214" y="0" width="4" height="38" />
+                          </svg>
                         </div>
+
+                        <button
+                          type="button"
+                          className={isEvtEnded ? 'btn-cinema-outline pe-ticket-cta ended-btn' : 'btn-cinema-gold pe-ticket-cta'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectEvent(evt);
+                          }}
+                        >
+                          {isEvtEnded ? <>Lihat Acara <FiArrowRight size={14} /></> : <>Beli Tiket <FiArrowRight size={14} /></>}
+                        </button>
                       </div>
                     </div>
                   );
@@ -998,17 +1124,16 @@ export default function PublicEventPage() {
             MODE 2: SINGLE EVENT DETAIL & TICKET STUB VIEW (NOTCHED TICKETS + ADDONS)
             ========================================================================= */
         <div className="pe-single-event-flow">
-          {/* Back Button Banner */}
-          <div className="pe-back-nav-bar">
-            <button className="pe-btn-back-catalog" onClick={handleBackToAllEvents}>
-              <FiArrowLeft size={16} /> <span>Kembali ke Semua Acara ({tenantInfo.ticketing_site_title})</span>
-            </button>
-          </div>
-
-          {/* HERO SECTION FOR CURRENT EVENT */}
+          {/* HERO SECTION FOR CURRENT EVENT (with integrated back button — zero seam) */}
           <header className="pe-hero-section">
             <div className="pe-hero-bg-poster" style={{ backgroundImage: `url(${currentEvent.event_images})` }} />
             <div className="pe-hero-bg-overlay" />
+
+            <div className="pe-back-nav-bar">
+              <button className="pe-btn-back-catalog" onClick={handleBackToAllEvents}>
+                <FiArrowLeft size={16} /> <span>Kembali ke Semua Acara ({tenantInfo.ticketing_site_title})</span>
+              </button>
+            </div>
 
             <div className="pe-hero-container">
               <div className="pe-hero-badge-row">
@@ -1053,6 +1178,11 @@ export default function PublicEventPage() {
                       {currentEvent.event_date ? new Date(currentEvent.event_date).toLocaleDateString('id-ID', {
                         weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
                       }) : 'Segera Diumumkan'}
+                      {currentEvent.event_end_date &&
+                        new Date(currentEvent.event_end_date).toDateString() !== new Date(currentEvent.event_date).toDateString() &&
+                        ` – ${new Date(currentEvent.event_end_date).toLocaleDateString('id-ID', {
+                          day: 'numeric', month: 'long', year: 'numeric'
+                        })}`}
                     </span>
                   </div>
                 </div>
@@ -1060,9 +1190,12 @@ export default function PublicEventPage() {
                 <div className="pe-info-pill glass-card">
                   <FiClock className="pe-pill-icon" />
                   <div>
-                    <span className="lbl">WAKTU GATE OPEN</span>
+                    <span className="lbl">WAKTU ACARA</span>
                     <span className="val">
-                      {currentEvent.event_date ? new Date(currentEvent.event_date).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB' : '16:00 WIB'}
+                      {currentEvent.event_date ? new Date(currentEvent.event_date).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '16:00'}
+                      {currentEvent.event_end_date
+                        ? ` – ${new Date(currentEvent.event_end_date).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB`
+                        : ' WIB'}
                     </span>
                   </div>
                 </div>
@@ -1222,50 +1355,56 @@ export default function PublicEventPage() {
                   </div>
                 </section>
 
-                {/* Transportasi Gojek & Grab */}
+                {/* Transportasi Gojek & Grab — hanya tampil sesuai link yang diisi EO */}
+                {(currentEvent.gojek_url?.trim() || currentEvent.grab_url?.trim()) && (
                 <section id="section-transport" className="pe-content-card glass-card">
                   <div className="pe-card-title-row">
                     <h2 className="pe-card-title">🚗 Transportasi Menuju Venue</h2>
                     <span className="pe-sub-badge">Destinasi Otomatis</span>
                   </div>
                   <p className="pe-transport-intro">
-                    Peserta tidak perlu repot mengetik alamat. Klik salah satu layanan di bawah, tujuan otomatis terpasang ke <strong>{currentEvent.venue_name || 'Venue Acara'}</strong>!
+                    Peserta tidak perlu repot mengetik alamat. Klik layanan di bawah, tujuan otomatis terpasang ke <strong>{currentEvent.venue_name || 'Venue Acara'}</strong>!
                   </p>
 
                   <div className="pe-transport-cards-grid">
-                    <a
-                      href={currentEvent.gojek_url || `https://gojek.link/gocar?destination=${encodeURIComponent(currentEvent.venue_name || 'Venue')}&dropoff=${encodeURIComponent(String(currentEvent.venue_coordinates || '-6.2185,106.8025').replace(/\s+/g, ''))}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="pe-transport-action-card pe-gojek-brand"
-                    >
-                      <div className="pe-transport-icon-badge">
-                        <span>🛵</span>
-                      </div>
-                      <div className="pe-transport-text">
-                        <h4>Pesan via Gojek (GoCar / GoRide)</h4>
-                        <p>Tujuan langsung: {currentEvent.venue_name || 'Venue'}</p>
-                      </div>
-                      <span className="pe-transport-btn-label">Buka Gojek ↗</span>
-                    </a>
+                    {currentEvent.gojek_url?.trim() && (
+                      <a
+                        href={currentEvent.gojek_url.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="pe-transport-action-card pe-gojek-brand"
+                      >
+                        <div className="pe-transport-icon-badge">
+                          <span>🛵</span>
+                        </div>
+                        <div className="pe-transport-text">
+                          <h4>Pesan via Gojek (GoCar / GoRide)</h4>
+                          <p>Tujuan langsung: {currentEvent.venue_name || 'Venue'}</p>
+                        </div>
+                        <span className="pe-transport-btn-label">Buka Gojek ↗</span>
+                      </a>
+                    )}
 
-                    <a
-                      href={currentEvent.grab_url || `https://r.grab.com/drive?destination=${encodeURIComponent(currentEvent.venue_name || 'Venue')}&coords=${encodeURIComponent(String(currentEvent.venue_coordinates || '-6.2185,106.8025').replace(/\s+/g, ''))}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="pe-transport-action-card pe-grab-brand"
-                    >
-                      <div className="pe-transport-icon-badge">
-                        <span>🚗</span>
-                      </div>
-                      <div className="pe-transport-text">
-                        <h4>Pesan via Grab (GrabCar / GrabBike)</h4>
-                        <p>Tujuan langsung: {currentEvent.venue_name || 'Venue'}</p>
-                      </div>
-                      <span className="pe-transport-btn-label">Buka Grab ↗</span>
-                    </a>
+                    {currentEvent.grab_url?.trim() && (
+                      <a
+                        href={currentEvent.grab_url.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="pe-transport-action-card pe-grab-brand"
+                      >
+                        <div className="pe-transport-icon-badge">
+                          <span>🚗</span>
+                        </div>
+                        <div className="pe-transport-text">
+                          <h4>Pesan via Grab (GrabCar / GrabBike)</h4>
+                          <p>Tujuan langsung: {currentEvent.venue_name || 'Venue'}</p>
+                        </div>
+                        <span className="pe-transport-btn-label">Buka Grab ↗</span>
+                      </a>
+                    )}
                   </div>
                 </section>
+                )}
 
                 {/* Official WhatsApp Community Group */}
                 {currentEvent.whatsapp_group_url && (
@@ -1362,76 +1501,127 @@ export default function PublicEventPage() {
                     </div>
                   )}
 
-                  {/* TICKET STUBS LIST */}
-                  <div className="pe-ticket-stubs-list">
+                  {/* CINEMA SPOTLIGHT TIER SELECTOR (Reference Style) */}
+                  <div className="pe-cinema-tier-stage">
                     {(!currentEvent.tiers || currentEvent.tiers.length === 0) ? (
                       <div className="pe-empty-tiers">
                         <p>Belum ada kategori tiket aktif untuk event ini.</p>
                       </div>
-                    ) : (
-                      currentEvent.tiers.map((tier) => {
-                        const isSelected = !isEventEnded && selectedTier?.tier_id === tier.tier_id;
-                        const isSoldOut = (tier.available_quota ?? 10) <= 0 || isEventEnded;
-                        return (
-                          <div
-                            key={tier.tier_id}
-                            className={`pe-stub-card ${isSelected ? 'selected' : ''} ${isSoldOut ? 'sold-out' : ''} ${isEventEnded ? 'ended-tier' : ''}`}
-                            onClick={() => !isSoldOut && !isEventEnded && handleTierSelect(tier)}
-                          >
-                            {/* Notches on sides */}
-                            <div className="pe-stub-notch-left" />
-                            <div className="pe-stub-notch-right" />
+                    ) : (() => {
+                      const tiers = currentEvent.tiers;
+                      const activeIndex = Math.max(0, tiers.findIndex((t) => t.tier_id === selectedTier?.tier_id));
+                      const activeTier = tiers[activeIndex] || tiers[0];
+                      const isSoldOut = (activeTier.available_quota ?? 10) <= 0 || isEventEnded;
+                      const dateObj = currentEvent.event_date ? new Date(currentEvent.event_date) : null;
+                      const bigDateLabel = dateObj
+                        ? `${dateObj.getDate()} ${dateObj.toLocaleDateString('id-ID', { month: 'short' }).toUpperCase()}`
+                        : 'LIVE';
 
-                            {/* Top Part of Ticket */}
-                            <div className="pe-stub-top">
-                              <div className="pe-stub-header-line">
-                                <span className="pe-stub-tag">
-                                  {tier.tier_name.toLowerCase().includes('vip') ? '⭐ VIP PASS' : '🎫 TIKET RESMI'}
+                      const cycleTier = (dir) => {
+                        if (tiers.length <= 1) return;
+                        const nextIdx = (activeIndex + dir + tiers.length) % tiers.length;
+                        const nextTier = tiers[nextIdx];
+                        if (nextTier) handleTierSelect(nextTier);
+                      };
+
+                      return (
+                        <div className="pe-cine-shell">
+                          {/* Top Curved Tier Tab Bar */}
+                          <div className="pe-cine-tabs" role="tablist" aria-label="Pilih kategori tiket">
+                            {tiers.map((tier) => {
+                              const isAct = activeTier.tier_id === tier.tier_id;
+                              const tierOut = (tier.available_quota ?? 10) <= 0 || isEventEnded;
+                              return (
+                                <button
+                                  key={tier.tier_id}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={isAct}
+                                  className={`pe-cine-tab ${isAct ? 'active' : ''} ${tierOut ? 'is-out' : ''}`}
+                                  onClick={() => handleTierSelect(tier)}
+                                >
+                                  <span>{tier.tier_name}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Giant Editorial Date & Price Spotlight */}
+                          <div className="pe-cine-hero-num">
+                            <div className="pe-cine-big-date">{bigDateLabel}</div>
+                            <div className="pe-cine-big-price">{formatCurrency(activeTier.price)}</div>
+                          </div>
+
+                          {/* Glowing Cinema Poster Pass Card */}
+                          <div className={`pe-cine-poster-wrap ${isSoldOut ? 'is-out' : ''}`}>
+                            <div
+                              className="pe-cine-poster-glow"
+                              style={{
+                                backgroundImage: `url(${currentEvent.event_images || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800'})`
+                              }}
+                              aria-hidden="true"
+                            />
+                            <div className="pe-cine-poster-card">
+                              <img
+                                src={currentEvent.event_images || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800'}
+                                alt={activeTier.tier_name}
+                                className="pe-cine-poster-img"
+                                onError={(e) => {
+                                  e.target.src = 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800';
+                                }}
+                              />
+                              <div className="pe-cine-poster-scrim" />
+
+                              {/* Top-left floating pills (like '1h 30m' / 'Action' in reference) */}
+                              <div className="pe-cine-top-pills">
+                                <span className="pe-cine-chip">
+                                  {isEventEnded ? 'ACARA SELESAI' : isSoldOut ? 'KUOTA HABIS' : `Sisa ${activeTier.available_quota ?? 10} Kuota`}
                                 </span>
-                                <span className={`pe-stub-quota-pill ${isEventEnded ? 'ended' : isSoldOut ? 'out' : 'available'}`}>
-                                  {isEventEnded ? 'SELESAI' : isSoldOut ? 'HABIS' : `Sisa ${tier.available_quota ?? 10} Kuota`}
+                                <span className="pe-cine-chip">
+                                  Maks. {activeTier.max_purchase_limit || 5} / trx
                                 </span>
                               </div>
 
-                              <div className="pe-stub-body">
-                                <div className="pe-stub-info">
-                                  <h3 className="pe-stub-tier-title">{tier.tier_name}</h3>
-                                  <p className="pe-stub-meta-row">
-                                    <span>Maks. {tier.max_purchase_limit || 5} tiket / transaksi</span>
-                                  </p>
-                                </div>
-                                <div className="pe-stub-price-badge">
-                                  <span className="pe-stub-price-label">HARGA</span>
-                                  <span className="pe-stub-price-val">{formatCurrency(tier.price)}</span>
-                                </div>
-                              </div>
-                            </div>
+                              {/* Bottom Floating Glass Pass Dock inside Poster */}
+                              <div className="pe-cine-pass-dock">
+                                {tiers.length > 1 && (
+                                  <button
+                                    type="button"
+                                    className="pe-cine-nav-btn"
+                                    onClick={() => cycleTier(-1)}
+                                    aria-label="Tier sebelumnya"
+                                  >
+                                    <FiChevronLeft size={16} />
+                                  </button>
+                                )}
 
-                            {/* Perforation Line */}
-                            <div className="pe-stub-perforation">
-                              <div className="pe-perforated-dash" />
-                            </div>
+                                <div className="pe-cine-dock-center">
+                                  <strong>{activeTier.tier_name}</strong>
+                                  <span>
+                                    {isEventEnded
+                                      ? 'Penjualan Ditutup'
+                                      : isSoldOut
+                                      ? 'Tiket Habis'
+                                      : `TKT-${String(activeTier.tier_id).substring(0, 8).toUpperCase()} · Terpilih`}
+                                  </span>
+                                </div>
 
-                            {/* Bottom Stub: Barcode */}
-                            <div className="pe-stub-bottom">
-                              <div className="pe-barcode-strip">
-                                <div className="pe-barcode-lines" />
-                                <span className="pe-barcode-code">TKT-{String(tier.tier_id).substring(0, 8).toUpperCase()}</span>
-                              </div>
-                              <div className="pe-stub-action-state">
-                                {isEventEnded ? (
-                                  <span className="pe-status-ended">Waktu Berakhir</span>
-                                ) : isSelected ? (
-                                  <span className="pe-status-selected"><FiCheck size={14} /> Terpilih</span>
-                                ) : (
-                                  <span className="pe-status-select">Pilih Tier</span>
+                                {tiers.length > 1 && (
+                                  <button
+                                    type="button"
+                                    className="pe-cine-nav-btn"
+                                    onClick={() => cycleTier(1)}
+                                    aria-label="Tier selanjutnya"
+                                  >
+                                    <FiChevronRight size={16} />
+                                  </button>
                                 )}
                               </div>
                             </div>
                           </div>
-                        );
-                      })
-                    )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Quantity Stepper */}
@@ -1484,20 +1674,23 @@ export default function PublicEventPage() {
                       </div>
                     ) : (
                       <div className="pe-buyer-need-login-box">
-                        <FiUser size={18} style={{ color: 'var(--pe-lemon-chiffon)', flexShrink: 0 }} />
-                        <div style={{ flex: 1 }}>
-                          <strong>Pembeli Belum Terautentikasi</strong>
-                          <small style={{ display: 'block', color: 'rgba(255, 255, 255, 0.7)' }}>
-                            Wajib login & isi biodata untuk melanjutkan ke pembayaran.
-                          </small>
+                        <div className="pe-buyer-need-top">
+                          <div className="pe-buyer-need-ico">
+                            <FiUser size={18} />
+                          </div>
+                          <div className="pe-buyer-need-text">
+                            <strong>Pembeli Belum Login</strong>
+                            <small>
+                              Login &amp; lengkapi biodata untuk melanjutkan ke pembayaran.
+                            </small>
+                          </div>
                         </div>
                         <button
                           type="button"
-                          className="btn-cinema-gold"
-                          style={{ padding: '6px 12px', fontSize: '12px' }}
+                          className="btn-cinema-gold pe-buyer-need-btn"
                           onClick={() => setShowBuyerAuthModal(true)}
                         >
-                          Login Sekarang
+                          Login Sekarang <FiArrowRight size={14} />
                         </button>
                       </div>
                     )}
@@ -1578,46 +1771,27 @@ export default function PublicEventPage() {
             </div>
 
             <div className="pe-modal-body">
-              {/* Quick 1-Click Social Login Options */}
+              {/* Quick 1-Click Google Login Only */}
               <div className="pe-social-login-group">
-                <span className="pe-social-title">PILIH LOGIN CEPAT 1-KLIK:</span>
-                
-                <div className="pe-social-buttons-grid">
-                  <button
-                    type="button"
-                    className="pe-btn-social pe-btn-google"
-                    disabled={!!oauthPendingProvider}
-                    onClick={() => handleSocialLogin('Google')}
-                  >
-                    <FaGoogle className="pe-soc-btn-icon" />
-                    <span>{oauthPendingProvider === 'google' ? 'Menghubungkan...' : 'Google'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="pe-btn-social pe-btn-meta"
-                    disabled={!!oauthPendingProvider}
-                    onClick={() => handleSocialLogin('Meta')}
-                  >
-                    <FaInstagram className="pe-soc-btn-icon" />
-                    <span>{oauthPendingProvider === 'facebook' ? 'Menghubungkan...' : 'Meta (IG/FB)'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="pe-btn-social pe-btn-tiktok"
-                    disabled={!!oauthPendingProvider}
-                    onClick={() => handleSocialLogin('TikTok')}
-                  >
-                    <FaTiktok className="pe-soc-btn-icon" />
-                    <span>{oauthPendingProvider === 'tiktok' ? 'Menghubungkan...' : 'TikTok'}</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="pe-btn-google-full"
+                  disabled={!!oauthPendingProvider}
+                  onClick={() => handleSocialLogin('Google')}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+                    <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+                  </svg>
+                  <span>{oauthPendingProvider === 'google' ? 'Menghubungkan ke Google...' : 'Lanjutkan dengan Google'}</span>
+                </button>
                 {oauthError && <div className="pe-modal-err">{oauthError}</div>}
               </div>
 
               <div className="pe-auth-divider">
-                <span>ATAU LENGKAPI BIODATA MANUAL</span>
+                <span>atau lengkapi biodata manual</span>
               </div>
 
               {/* Biodata Form */}
@@ -1694,7 +1868,7 @@ export default function PublicEventPage() {
           ========================================================================= */}
       {checkoutModal && createdOrder && (
         <div className="pe-modal-backdrop" onClick={handleCloseCheckout}>
-          <div className="pe-modal-card glass-card-strong" onClick={e => e.stopPropagation()}>
+          <div className="pe-modal-card glass-card-strong pe-pay-modal" onClick={e => e.stopPropagation()}>
             <div className="pe-modal-head">
               <div>
                 <h3>Pembayaran Instan E-Ticket</h3>
@@ -1706,41 +1880,81 @@ export default function PublicEventPage() {
             </div>
 
             <div className="pe-modal-body">
-              {/* Payment Method Selector */}
-              <div className="pe-pay-method-tabs">
-                <button
-                  className={`pe-pay-tab ${selectedPayMethod === 'qris' ? 'active' : ''}`}
-                  onClick={() => setSelectedPayMethod('qris')}
-                >
-                  <FiSmartphone size={16} /> QRIS Realtime
-                </button>
-                <button
-                  className={`pe-pay-tab ${selectedPayMethod === 'va' ? 'active' : ''}`}
-                  onClick={() => setSelectedPayMethod('va')}
-                >
-                  <FiCreditCard size={16} /> Virtual Account
-                </button>
-              </div>
-
-              {selectedPayMethod === 'qris' ? (
-                <div className="pe-qris-box">
-                  <div className="pe-qris-badge">PINDAI QRIS UNTUK MEMBAYAR</div>
-                  <div className="pe-qris-frame">
-                    <img
-                      src={createdOrder.payment_gateway?.qris_url}
-                      alt="QRIS Code"
-                      className="pe-qris-img"
-                    />
-                    <div className="pe-qris-scanline" />
-                  </div>
-                  <p className="pe-qris-sub">Dukungan: BCA, Mandiri, BRI, BNI, GoPay, OVO, Dana, ShopeePay</p>
+              {createdOrder.payment_gateway?.mode === 'MIDTRANS_SNAP' ? (
+                /* OFFICIAL MIDTRANS SNAP PAYMENT PANEL */
+                <div className="pe-va-box" style={{ textAlign: 'center', marginBottom: '14px' }}>
+                  <span className="lbl">
+                    MIDTRANS {createdOrder.payment_gateway?.is_production ? 'LIVE' : 'SANDBOX'} PAYMENT GATEWAY
+                  </span>
+                  <p className="pe-va-sub" style={{ margin: '8px 0 16px' }}>
+                    Pilih metode pembayaran resmi (QRIS, Virtual Account, E-Wallet, atau Kartu) melalui popup aman Midtrans.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-cinema-gold pe-btn-sim-pay"
+                    onClick={handleOpenMidtransSnap}
+                    style={{ marginBottom: '10px' }}
+                  >
+                    <FiCreditCard size={17} /> Bayar Sekarang via Midtrans
+                  </button>
+                  {createdOrder.payment_gateway?.checkout_url && (
+                    <a
+                      href={createdOrder.payment_gateway.checkout_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        fontSize: '12px',
+                        fontWeight: '700',
+                        color: 'var(--pe-theme-accent, #0369a1)',
+                        textDecoration: 'none',
+                        marginTop: '4px'
+                      }}
+                    >
+                      Atau buka halaman pembayaran Midtrans <FiExternalLink size={12} />
+                    </a>
+                  )}
                 </div>
               ) : (
-                <div className="pe-va-box">
-                  <span className="lbl">NOMOR VIRTUAL ACCOUNT RESMI</span>
-                  <div className="pe-va-number">{createdOrder.payment_gateway?.va_number}</div>
-                  <p className="pe-va-sub">Transfer sesuai nominal tagihan tepat hingga 3 digit terakhir.</p>
-                </div>
+                <>
+                  {/* Local Simulation Fallback (when MIDTRANS_SERVER_KEY is empty in backend/.env) */}
+                  <div className="pe-pay-method-tabs">
+                    <button
+                      className={`pe-pay-tab ${selectedPayMethod === 'qris' ? 'active' : ''}`}
+                      onClick={() => setSelectedPayMethod('qris')}
+                    >
+                      <FiSmartphone size={16} /> QRIS Realtime
+                    </button>
+                    <button
+                      className={`pe-pay-tab ${selectedPayMethod === 'va' ? 'active' : ''}`}
+                      onClick={() => setSelectedPayMethod('va')}
+                    >
+                      <FiCreditCard size={16} /> Virtual Account
+                    </button>
+                  </div>
+
+                  {selectedPayMethod === 'qris' ? (
+                    <div className="pe-qris-box">
+                      <div className="pe-qris-badge">PINDAI QRIS UNTUK MEMBAYAR</div>
+                      <div className="pe-qris-frame">
+                        <img
+                          src={createdOrder.payment_gateway?.qris_url}
+                          alt="QRIS Code"
+                          className="pe-qris-img"
+                        />
+                        <div className="pe-qris-scanline" />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="pe-va-box">
+                      <span className="lbl">NOMOR VIRTUAL ACCOUNT RESMI</span>
+                      <div className="pe-va-number">{createdOrder.payment_gateway?.va_number}</div>
+                      <p className="pe-va-sub">Transfer sesuai nominal tagihan tepat hingga 3 digit terakhir.</p>
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="pe-modal-order-summary">
@@ -1764,18 +1978,11 @@ export default function PublicEventPage() {
 
               {orderError && <div className="pe-modal-err">{orderError}</div>}
 
-              <div style={{
-                background: 'rgba(234, 179, 8, 0.08)',
-                border: '1px solid rgba(234, 179, 8, 0.3)',
-                borderRadius: '10px',
-                padding: '10px 14px',
-                fontSize: '12px',
-                color: 'var(--text-secondary)',
-                lineHeight: 1.6,
-                marginBottom: '12px'
-              }}>
-                ⚠️ <strong>Kebijakan Pembayaran:</strong> Pembayaran yang telah dilakukan <strong>tidak dapat dikembalikan (non-refundable)</strong>,
-                sesuai ketentuan platform L`Ordaltree.in. Pastikan data tiket Anda sudah benar sebelum membayar.
+              <div className="pe-pay-policy-box">
+                <FiInfo size={15} className="pe-pay-policy-ico" />
+                <div>
+                  <strong>Kebijakan Pembayaran:</strong> Pembayaran yang telah dilakukan <strong>tidak dapat dikembalikan (non-refundable)</strong> sesuai ketentuan platform <strong>L'OrdalTre.in</strong>. Pastikan data tiket Anda sudah benar sebelum membayar.
+                </div>
               </div>
 
               {/* Payment status check — gateway webhook runs server-side, buyer polls here */}
@@ -1803,11 +2010,18 @@ export default function PublicEventPage() {
             <p className="pe-copy-sub">Penerbitan E-Ticket resmi bersertifikasi enkripsi dari <strong>L'OrdalTre.in</strong></p>
           </div>
           <div className="pe-footer-right">
-            <Link to="/login" className="pe-eo-portal-link">Login Dashboard EO</Link>
             <span className="pe-copyright">© 2026 L'OrdalTre.in. Hak Cipta Dilindungi.</span>
           </div>
         </div>
       </footer>
+      {/* Ordal AI Chatbot Assistant (Context-Aware for Current Event) */}
+      <AiChatWidget
+        page="event"
+        eventId={currentEvent?.event_id || null}
+        eventName={currentEvent?.event_name || tenantInfo?.ticketing_site_title || null}
+        tenantName={tenantInfo?.name || null}
+      />
     </div>
+    </WaitingRoomGate>
   );
 }

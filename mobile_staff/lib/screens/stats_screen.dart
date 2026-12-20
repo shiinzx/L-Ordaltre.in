@@ -31,7 +31,7 @@ class _StatsScreenState extends State<StatsScreen> {
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: Color(0xFF64ADC4)),
+            icon: const Icon(Icons.refresh_rounded, color: Color(0xFF3D8A93)),
             onPressed: () => context.read<StatsProvider>().refreshAll(),
           ),
         ],
@@ -40,7 +40,7 @@ class _StatsScreenState extends State<StatsScreen> {
         builder: (context, provider, child) {
           if (provider.isLoading && provider.stats == null) {
             return const Center(
-              child: CircularProgressIndicator(color: Color(0xFF64ADC4)),
+              child: CircularProgressIndicator(color: Color(0xFF3D8A93)),
             );
           }
 
@@ -55,7 +55,7 @@ class _StatsScreenState extends State<StatsScreen> {
           }
 
           return RefreshIndicator(
-            color: const Color(0xFF64ADC4),
+            color: const Color(0xFF3D8A93),
             onRefresh: () => provider.refreshAll(),
             child: ListView(
               padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 100),
@@ -65,14 +65,14 @@ class _StatsScreenState extends State<StatsScreen> {
                     padding: const EdgeInsets.only(bottom: 24),
                     child: Row(
                       children: [
-                        const Icon(Icons.door_sliding_rounded, color: Color(0xFF64ADC4)),
+                        const Icon(Icons.door_sliding_rounded, color: Color(0xFF3D8A93)),
                         const SizedBox(width: 8),
                         Text(
                           'Gate: ${stats.gate}',
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF64ADC4),
+                            color: Color(0xFF3D8A93),
                           ),
                         ),
                       ],
@@ -110,13 +110,13 @@ class _StatsScreenState extends State<StatsScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF64ADC4).withValues(alpha: 0.1),
+                              color: const Color(0xFF3D8A93).withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               '${stats.checkedInPercentage.toStringAsFixed(1)}%',
                               style: const TextStyle(
-                                color: Color(0xFF64ADC4),
+                                color: Color(0xFF3D8A93),
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -131,7 +131,7 @@ class _StatsScreenState extends State<StatsScreen> {
                               ? stats.checkedIn / stats.totalTickets 
                               : 0,
                           backgroundColor: Colors.grey.shade100,
-                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF64ADC4)),
+                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF3D8A93)),
                           minHeight: 10,
                         ),
                       ),
@@ -158,7 +158,7 @@ class _StatsScreenState extends State<StatsScreen> {
                       title: 'Sisa Tiket',
                       value: stats.remaining.toString(),
                       icon: Icons.confirmation_number_rounded,
-                      color: const Color(0xFF4A90E2),
+                      color: const Color(0xFF5EADB6),
                     ),
                     StatCard(
                       title: 'Ditolak',
@@ -170,7 +170,7 @@ class _StatsScreenState extends State<StatsScreen> {
                       title: 'Scan Saya',
                       value: stats.myCheckins.toString(),
                       icon: Icons.person_rounded,
-                      color: const Color(0xFF64ADC4),
+                      color: const Color(0xFF3D8A93),
                     ),
                   ],
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../providers/scanner_provider.dart';
+import '../providers/stats_provider.dart';
 import 'scan_result_screen.dart';
 
 class ScannerScreen extends StatefulWidget {
@@ -30,18 +31,15 @@ class _ScannerScreenState extends State<ScannerScreen> {
     super.dispose();
   }
 
-  void _onDetect(BarcodeCapture capture) async {
-    final barcodes = capture.barcodes;
-    if (barcodes.isEmpty) return;
-    
-    final String? code = barcodes.first.rawValue;
-    if (code == null) return;
+  Future<void> _submitTicketCode(String rawCode) async {
+    final code = rawCode.trim();
+    if (code.isEmpty) return;
 
     final provider = context.read<ScannerProvider>();
     if (provider.isProcessing) return;
 
     final result = await provider.processScan(code);
-    
+
     if (result != null && mounted) {
       showModalBottomSheet(
         context: context,
@@ -49,10 +47,169 @@ class _ScannerScreenState extends State<ScannerScreen> {
         backgroundColor: Colors.transparent,
         builder: (context) => ScanResultScreen(result: result),
       ).then((_) {
-        // Clear result when modal is closed
-        if (mounted) provider.clearResult();
+        if (mounted) {
+          provider.clearResult();
+          context.read<StatsProvider>().refreshAll();
+        }
       });
     }
+  }
+
+  void _onDetect(BarcodeCapture capture) async {
+    final barcodes = capture.barcodes;
+    if (barcodes.isEmpty) return;
+
+    final String? code = barcodes.first.rawValue;
+    if (code == null) return;
+
+    await _submitTicketCode(code);
+  }
+
+  void _openManualTokenSheet() {
+    final controller = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
+          ),
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7FBFB),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: Colors.white, width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF1F4E56).withValues(alpha: 0.2),
+                  blurRadius: 30,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF5EADB6).withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.keyboard_alt_rounded,
+                        color: Color(0xFF3D8A93),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Input Kode / Token Tiket',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF102432),
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Gunakan jika kamera tidak bisa scan · 1 token = 1x pakai',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF5B7482),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(sheetCtx),
+                      icon: const Icon(Icons.close_rounded, color: Color(0xFF5B7482)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  textCapitalization: TextCapitalization.characters,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2,
+                    color: Color(0xFF102432),
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Contoh: H3LF7B',
+                    hintStyle: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 15,
+                      letterSpacing: 1,
+                      color: Color(0xFF94A3B8),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: const BorderSide(color: Color(0xFFD5E6E9)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: const BorderSide(color: Color(0xFFD5E6E9)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: const BorderSide(color: Color(0xFF3D8A93), width: 1.8),
+                    ),
+                  ),
+                  onSubmitted: (val) {
+                    if (val.trim().isEmpty) return;
+                    Navigator.pop(sheetCtx);
+                    _submitTicketCode(val);
+                  },
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    final val = controller.text.trim();
+                    if (val.isEmpty) return;
+                    Navigator.pop(sheetCtx);
+                    _submitTicketCode(val);
+                  },
+                  icon: const Icon(Icons.verified_rounded, size: 18),
+                  label: const Text(
+                    'Verifikasi & Check-In',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF3D8A93),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    elevation: 0,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -86,7 +243,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
           Container(
             decoration: ShapeDecoration(
               shape: QrScannerOverlayShape(
-                borderColor: const Color(0xFF64ADC4),
+                borderColor: const Color(0xFF3D8A93),
                 borderRadius: 24,
                 borderLength: 40,
                 borderWidth: 8,
@@ -95,18 +252,38 @@ class _ScannerScreenState extends State<ScannerScreen> {
               ),
             ),
           ),
-          // Decorative corner elements
+          // Decorative corner elements + Manual Token Entry button
           Positioned(
-            bottom: 120,
-            left: 0,
-            right: 0,
+            bottom: 112,
+            left: 20,
+            right: 20,
             child: Column(
               children: [
-                const Icon(Icons.qr_code_scanner_rounded, color: Colors.white54, size: 32),
-                const SizedBox(height: 8),
+                const Icon(Icons.qr_code_scanner_rounded, color: Colors.white60, size: 28),
+                const SizedBox(height: 6),
                 Text(
                   'Arahkan kamera ke QR Code e-Ticket',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontWeight: FontWeight.w500),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontWeight: FontWeight.w500, fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                ElevatedButton.icon(
+                  onPressed: _openManualTokenSheet,
+                  icon: const Icon(Icons.keyboard_alt_rounded, size: 17),
+                  label: const Text(
+                    'Input Kode / Token Manual',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white.withValues(alpha: 0.92),
+                    foregroundColor: const Color(0xFF1F5D66),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    elevation: 6,
+                    shadowColor: Colors.black26,
+                  ),
                 ),
               ],
             ),
@@ -125,14 +302,14 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF64ADC4).withValues(alpha: 0.2),
+                          color: const Color(0xFF3D8A93).withValues(alpha: 0.2),
                           blurRadius: 24,
                           offset: const Offset(0, 8),
                         ),
                       ],
                     ),
                     child: const CircularProgressIndicator(
-                      color: Color(0xFF64ADC4),
+                      color: Color(0xFF3D8A93),
                       strokeWidth: 3,
                     ),
                   ),

@@ -150,13 +150,30 @@ async function exchangeCodeForProfile(provider, code) {
       redirectUri
     );
     const { tokens } = await client.getToken(code);
-    if (!tokens || !tokens.id_token) throw new Error('Google token exchange failed');
-    const ticket = await client.verifyIdToken({
-      idToken: tokens.id_token,
-      audience: process.env.GOOGLE_CLIENT_ID,
-    });
-    const p = ticket.getPayload();
-    if (!p || !p.sub) throw new Error('Google ID token invalid');
+    if (!tokens || (!tokens.id_token && !tokens.access_token)) {
+      throw new Error('Google token exchange failed');
+    }
+    let p = null;
+    if (tokens.id_token) {
+      try {
+        const ticket = await client.verifyIdToken({
+          idToken: tokens.id_token,
+          audience: process.env.GOOGLE_CLIENT_ID,
+        });
+        p = ticket.getPayload();
+      } catch (verifyErr) {
+        // Fallback to Google's official userinfo endpoint if local clock skew rejects id_token exp/iat
+        console.warn('Google verifyIdToken fallback to userinfo:', verifyErr.message);
+      }
+    }
+    if (!p && tokens.access_token) {
+      const uRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${tokens.access_token}` },
+      });
+      if (!uRes.ok) throw new Error(`Google userinfo failed (${uRes.status})`);
+      p = await uRes.json();
+    }
+    if (!p || !p.sub) throw new Error('Google profile invalid');
     return {
       provider: 'google',
       provider_id: p.sub,

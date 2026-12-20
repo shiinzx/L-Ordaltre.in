@@ -43,11 +43,14 @@ export function AuthProvider({ children }) {
       setUser({ token, role });
 
       if (role === 'SUPER_ADMIN') {
+        localStorage.removeItem('lordaltren-tenant');
         localStorage.setItem('lordaltren-admin-token', token);
         localStorage.setItem('lordaltren-admin', JSON.stringify(adminData));
         setAdmin(adminData);
         setTenant(null);
       } else {
+        localStorage.removeItem('lordaltren-admin-token');
+        localStorage.removeItem('lordaltren-admin');
         localStorage.setItem('lordaltren-tenant', JSON.stringify(tenantData));
         setTenant(tenantData);
         setAdmin(null);

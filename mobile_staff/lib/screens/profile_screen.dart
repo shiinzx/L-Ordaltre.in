@@ -83,13 +83,13 @@ class ProfileScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF64ADC4), Color(0xFF4A90E2)],
+                      colors: [Color(0xFF3D8A93), Color(0xFF5EADB6)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF64ADC4).withValues(alpha: 0.3),
+                        color: const Color(0xFF3D8A93).withValues(alpha: 0.3),
                         blurRadius: 16,
                         offset: const Offset(0, 8),
                       ),
@@ -103,7 +103,7 @@ class ProfileScreen extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 36,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF64ADC4),
+                        color: Color(0xFF3D8A93),
                       ),
                     ),
                   ),
@@ -128,13 +128,13 @@ class ProfileScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF64ADC4).withValues(alpha: 0.1),
+                    color: const Color(0xFF3D8A93).withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     staff.role,
                     style: const TextStyle(
-                      color: Color(0xFF64ADC4),
+                      color: Color(0xFF3D8A93),
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1,
@@ -178,10 +178,10 @@ class ProfileScreen extends StatelessWidget {
                   leading: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF64ADC4).withValues(alpha: 0.1),
+                      color: const Color(0xFF3D8A93).withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.business_rounded, color: Color(0xFF64ADC4)),
+                    child: const Icon(Icons.business_rounded, color: Color(0xFF3D8A93)),
                   ),
                   title: const Text('Tenant', style: TextStyle(color: Colors.grey, fontSize: 13)),
                   subtitle: Text(
@@ -195,10 +195,10 @@ class ProfileScreen extends StatelessWidget {
                   leading: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF64ADC4).withValues(alpha: 0.1),
+                      color: const Color(0xFF3D8A93).withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.event_rounded, color: Color(0xFF64ADC4)),
+                    child: const Icon(Icons.event_rounded, color: Color(0xFF3D8A93)),
                   ),
                   title: const Text('Event', style: TextStyle(color: Colors.grey, fontSize: 13)),
                   subtitle: Text(
@@ -213,10 +213,10 @@ class ProfileScreen extends StatelessWidget {
                     leading: Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF64ADC4).withValues(alpha: 0.1),
+                        color: const Color(0xFF3D8A93).withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.door_sliding_rounded, color: Color(0xFF64ADC4)),
+                      child: const Icon(Icons.door_sliding_rounded, color: Color(0xFF3D8A93)),
                     ),
                     title: const Text('Gate', style: TextStyle(color: Colors.grey, fontSize: 13)),
                     subtitle: Text(

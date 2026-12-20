@@ -1,0 +1,247 @@
+.wr-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  font-family: var(--font-primary, 'Inter', sans-serif);
+}
+
+.wr-theme-light {
+  background: #f4f7fb;
+  color: #0f172a;
+}
+
+.wr-theme-dark {
+  background: #0b0f1a;
+  color: #f8fafc;
+}
+
+.wr-card {
+  width: 100%;
+  max-width: 480px;
+  border-radius: 22px;
+  overflow: hidden;
+  position: relative;
+  padding: 30px 24px 24px;
+  text-align: center;
+}
+
+.wr-theme-light .wr-card {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+}
+
+.wr-theme-dark .wr-card {
+  background: #111827;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.wr-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: var(--wr-gradient);
+}
+
+.wr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  margin-bottom: 14px;
+  background: rgba(14, 165, 233, 0.12);
+  color: var(--wr-accent, #0ea5e9);
+  border: 1px solid rgba(14, 165, 233, 0.28);
+}
+
+.wr-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e;
+}
+
+.wr-title {
+  font-family: var(--font-display, 'Outfit', sans-serif);
+  font-size: 24px;
+  font-weight: 800;
+  margin: 0 0 8px;
+}
+
+.wr-subtitle {
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin: 0 0 22px;
+  opacity: 0.8;
+}
+
+.wr-position-box {
+  border-radius: 16px;
+  padding: 20px 18px;
+  margin-bottom: 16px;
+}
+
+.wr-theme-light .wr-position-box {
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.wr-theme-dark .wr-position-box {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.wr-pos-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  opacity: 0.65;
+  margin-bottom: 4px;
+}
+
+.wr-pos-number {
+  font-family: var(--font-display, 'Outfit', sans-serif);
+  font-size: 48px;
+  font-weight: 900;
+  line-height: 1.05;
+  background: var(--wr-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 4px;
+}
+
+.wr-pos-sub {
+  display: block;
+  font-size: 12.5px;
+  opacity: 0.7;
+  margin-bottom: 14px;
+}
+
+.wr-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.wr-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--wr-gradient);
+  transition: width 0.5s ease;
+}
+
+.wr-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.wr-metric-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.wr-theme-light .wr-metric-item {
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.wr-theme-dark .wr-metric-item {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.wr-metric-icon {
+  color: var(--wr-accent, #0ea5e9);
+  flex-shrink: 0;
+}
+
+.wr-metric-lbl {
+  display: block;
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.wr-metric-item strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.wr-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(14, 165, 233, 0.22);
+}
+
+.wr-notice svg {
+  color: var(--wr-accent, #0ea5e9);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.wr-footer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.wr-demo-skip {
+  margin-top: 14px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(14, 165, 233, 0.3);
+  background: transparent;
+  color: var(--wr-accent, #0ea5e9);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .wr-card {
+    padding: 24px 16px 20px;
+  }
+  .wr-title {
+    font-size: 21px;
+  }
+  .wr-pos-number {
+    font-size: 42px;
+  }
+  .wr-metrics {
+    grid-template-columns: 1fr;
+  }
+}

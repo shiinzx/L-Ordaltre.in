@@ -212,15 +212,16 @@ export default function PricingSection() {
 
     setIsSubmitting(true);
     try {
+      const toLocalDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const response = await api.post('/auth/onboard', {
         contact_name: contactName,
         business_name: businessName,
         email: email,
         whatsapp_number: whatsappNumber,
         package_id: selectedPackage.id,
-        rental_duration: durationMonths,
-        rental_start_date: startDate.toISOString().split('T')[0],
-        rental_end_date: endDate.toISOString().split('T')[0],
+        rental_days: Math.max(1, duration),
+        rental_start_date: toLocalDateStr(startDate),
+        rental_end_date: toLocalDateStr(endDate),
         initial_deposit: selectedPackage.id === 'PACKAGE_1' ? depositAmount : 0,
       });
 
@@ -390,10 +391,10 @@ export default function PricingSection() {
               {selectedPackage.id === 'PACKAGE_1' && (
                 <div className="calc-card glass-card">
                   <div className="calc-card-header">
-                    <div className="calc-step-num"><FiCreditCard size={16} /></div>
+                    <div className="calc-step-num"><FiCreditCard size={15} /></div>
                     <div>
                       <h3 className="calc-card-title">Nominal Deposit Awal</h3>
-                      <p className="calc-card-sub">Deposit dibayarkan satu kali di awal (Min. Rp 100.000). Fee Rp 2.000 dipotong per tiket terjual.</p>
+                      <p className="calc-card-sub">Min. Rp 100.000 — Fee Rp 2.000 dipotong per tiket terjual.</p>
                     </div>
                   </div>
 
@@ -411,9 +412,9 @@ export default function PricingSection() {
                   </div>
 
                   <div className="calc-field-group">
-                    <label className="calc-field-label">Atau Masukkan Nominal Kustom (Rp)</label>
+                    <label className="calc-field-label">Atau Nominal Kustom (Rp)</label>
                     <div className="calc-input-icon-wrap">
-                      <FiCreditCard size={18} className="icon" />
+                      <FiCreditCard size={16} className="icon" />
                       <input
                         type="text"
                         className="calc-text-input"
@@ -428,15 +429,9 @@ export default function PricingSection() {
                   </div>
                 </div>
               )}
-
-              {/* Continue Button */}
-              <button className="btn-primary calc-continue-btn" onClick={goToStep3} type="button">
-                Lanjut ke Registrasi <FiArrowRight size={18} />
-              </button>
-              {formError && step === 2 && <p className="calc-error-msg" style={{ textAlign: 'center', marginTop: 8 }}>{formError}</p>}
             </div>
 
-            {/* Invoice Preview (Right Column) */}
+            {/* Invoice Preview & Action (Right Column) */}
             <div className="calc-summary-col">
               <div className="calc-card glass-card-strong calc-sticky-card">
                 <div className="calc-summary-header">
@@ -498,16 +493,22 @@ export default function PricingSection() {
                   background: 'rgba(94, 173, 182, 0.08)',
                   borderRadius: 'var(--radius-md)',
                   border: '1px solid var(--border-glass)',
-                  fontSize: '11px',
+                  fontSize: '11.5px',
                   color: 'var(--text-secondary)',
-                  lineHeight: '1.4',
-                  marginTop: '12px'
+                  lineHeight: '1.45',
+                  marginTop: '12px',
+                  marginBottom: '16px'
                 }}>
                   <FiInfo size={13} style={{ color: 'var(--accent-primary)', verticalAlign: 'middle', marginRight: '6px' }} />
                   {selectedPackage.id === 'PACKAGE_1'
                     ? 'Deposit awal dibayarkan satu kali. Fee platform Rp 2.000 dipotong per tiket terjual dari saldo deposit.'
                     : 'Pembayaran flat bulanan. Tidak ada fee per tiket. Subdomain langsung aktif setelah pembayaran.'}
                 </div>
+
+                <button className="btn-primary calc-continue-btn" onClick={goToStep3} type="button">
+                  Lanjut ke Registrasi <FiArrowRight size={17} />
+                </button>
+                {formError && step === 2 && <p className="calc-error-msg" style={{ textAlign: 'center', marginTop: 8 }}>{formError}</p>}
               </div>
             </div>
           </div>
@@ -641,8 +642,8 @@ export default function PricingSection() {
           <div className="calc-modal glass-card-strong animate-fadeInUp" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '540px' }}>
             <button className="calc-modal-close" onClick={() => setShowSuccessModal(false)}>✕</button>
 
-            <div className="calc-modal-icon" style={{ background: 'rgba(34, 197, 94, 0.15)', color: '#22c55e' }}>
-              <FiCheckCircle size={48} />
+            <div className="calc-modal-icon">
+              <FiCheckCircle size={36} />
             </div>
 
             <h3 className="calc-modal-title">Pesanan Berhasil Dicatat! 🎉</h3>
@@ -687,10 +688,10 @@ export default function PricingSection() {
               </div>
             </div>
 
-            <div className="calc-modal-actions" style={{ display: 'flex', gap: '12px', marginTop: '20px' }}>
+            <div className="calc-modal-actions">
               <button
-                className="btn-outline"
-                style={{ flex: 1 }}
+                type="button"
+                className="calc-modal-home-btn"
                 onClick={() => {
                   setShowSuccessModal(false);
                   setStep(1);
@@ -698,16 +699,20 @@ export default function PricingSection() {
                   setBusinessName('');
                   setEmail('');
                   setWhatsappNumber('');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
               >
                 Kembali ke Beranda
               </button>
               <button
-                className="btn-primary"
-                style={{ flex: 1.2 }}
-                onClick={() => navigate('/admin')}
+                type="button"
+                className="btn-primary calc-modal-login-btn"
+                onClick={() => {
+                  setShowSuccessModal(false);
+                  navigate('/login');
+                }}
               >
-                Buka Admin Portal (Demo) <FiArrowRight size={16} />
+                Masuk ke Login <FiArrowRight size={16} />
               </button>
             </div>
           </div>

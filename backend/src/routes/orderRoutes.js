@@ -25,8 +25,9 @@ router.get('/status/:orderId', getPublicOrderStatus);
 // Ticket detail with QR hash (must be before /:tenantId)
 router.get('/ticket/:ticketId', getTicketDetails);
 
-// Webhook (unauthenticated - called by payment gateway simulation)
+// Webhook (unauthenticated - called by Midtrans or payment gateway)
 router.post('/webhook/payment', processPaymentWebhook);
+router.post('/webhook/midtrans', processPaymentWebhook);
 
 // Buyer orders
 router.get('/user/:userId', verifyToken, getUserOrders);

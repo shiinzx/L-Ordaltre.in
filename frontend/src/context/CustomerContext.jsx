@@ -73,25 +73,24 @@ export function CustomerProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Start REAL OAuth: fetch official provider authorize URL from backend, then full redirect.
-  // pending: { event_id, tier_id, quantity, payMethod, returnTo, buyer_phone }
-  const startOAuth = useCallback(async (provider, pending) => {
-    const p = String(provider || '').toLowerCase() === 'meta' ? 'facebook' : String(provider || '').toLowerCase();
+  // Start REAL Google OAuth: fetch official Google authorize URL from backend, then full redirect.
+  const startOAuth = useCallback(async (_provider, pending) => {
+    const p = 'google';
     setOauthError('');
     setOauthPendingProvider(p);
     try {
       if (pending) setPendingCheckout({ ...pending, provider: p, createdAt: Date.now() });
       const returnTo = pending?.returnTo || (window.location.pathname + window.location.search);
-      const res = await api.get(`/customer/auth/${p}/url`, { params: { returnTo } });
+      const res = await api.get(`/customer/auth/google/url`, { params: { returnTo } });
       const url = res.data?.data?.authorize_url;
-      if (!url) throw new Error(res.data?.message || 'Gagal memulai login sosial');
-      window.location.href = url; // full redirect to official provider
+      if (!url) throw new Error(res.data?.message || 'Gagal memulai login Google');
+      window.location.href = url;
       return true;
     } catch (err) {
       const code = err.response?.data?.code;
-      const msg = err.response?.data?.message || err.message || 'Gagal memulai login sosial';
+      const msg = err.response?.data?.message || err.message || 'Gagal memulai login Google';
       setOauthError(code === 'OAUTH_NOT_CONFIGURED'
-        ? `${msg} (Backend: kredensial ${p} belum diisi di .env — login ${p} belum bisa dipakai sampai admin mengisinya.)`
+        ? `${msg} (Backend: kredensial Google belum diisi di .env)`
         : msg);
       return false;
     } finally {

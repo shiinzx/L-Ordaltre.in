@@ -31,18 +31,6 @@ export default function TenantLogin() {
     }
   };
 
-  const handleQuickDemoBudi = () => {
-    setUsername('budi_events');
-    setPassword('budi123');
-    setSubdomain('budi');
-  };
-
-  const handleQuickDemoAdmin = () => {
-    setUsername('superadmin');
-    setPassword('admin123');
-    setSubdomain('');
-  };
-
   return (
     <div style={{
       minHeight: '100vh',
@@ -201,49 +189,6 @@ export default function TenantLogin() {
             {loading ? 'Memverifikasi Akun...' : <>Masuk ke Platform <FiArrowRight size={16} /></>}
           </button>
         </form>
-
-        {/* Quick Demo Fill (Unified) */}
-        <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', textAlign: 'center', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-            Akses Cepat Mode Demo:
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-            <button
-              type="button"
-              onClick={handleQuickDemoBudi}
-              style={{
-                background: 'rgba(59, 130, 246, 0.08)',
-                border: '1px dashed rgba(59, 130, 246, 0.5)',
-                borderRadius: 'var(--radius-md)',
-                padding: '8px 10px',
-                color: '#60a5fa',
-                fontSize: '11px',
-                fontWeight: '600',
-                cursor: 'pointer',
-                textAlign: 'center'
-              }}
-            >
-              ⚡ Demo EO (Budi)
-            </button>
-            <button
-              type="button"
-              onClick={handleQuickDemoAdmin}
-              style={{
-                background: 'rgba(94, 173, 182, 0.08)',
-                border: '1px dashed rgba(94, 173, 182, 0.5)',
-                borderRadius: 'var(--radius-md)',
-                padding: '8px 10px',
-                color: 'var(--accent-primary)',
-                fontSize: '11px',
-                fontWeight: '600',
-                cursor: 'pointer',
-                textAlign: 'center'
-              }}
-            >
-              👑 Demo Admin
-            </button>
-          </div>
-        </div>
 
         <div style={{ marginTop: '24px', textAlign: 'center', fontSize: '12px' }}>
           <Link to="/" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>

@@ -49,13 +49,13 @@ class ScanResultScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF64ADC4), Color(0xFF4A90E2)],
+                  colors: [Color(0xFF3D8A93), Color(0xFF5EADB6)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF64ADC4).withValues(alpha: 0.3),
+                    color: const Color(0xFF3D8A93).withValues(alpha: 0.3),
                     blurRadius: 12,
                     offset: const Offset(0, 6),
                   ),

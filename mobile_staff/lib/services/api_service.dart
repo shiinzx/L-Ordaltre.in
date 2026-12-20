@@ -42,6 +42,9 @@ class ApiService {
     bool withAuth = true,
   }) async {
     try {
+      if (withAuth && _token == null) {
+        await getToken();
+      }
       final response = await http
           .post(
             Uri.parse(url),
@@ -66,6 +69,9 @@ class ApiService {
     Map<String, String>? queryParams,
   }) async {
     try {
+      if (_token == null) {
+        await getToken();
+      }
       var uri = Uri.parse(url);
       if (queryParams != null) {
         uri = uri.replace(queryParameters: queryParams);

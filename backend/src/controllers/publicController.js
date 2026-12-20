@@ -20,11 +20,11 @@ const getActiveEvents = async (req, res) => {
 
     let query = `
       SELECT e.event_id, e.tenant_id, e.event_name, e.category, e.description, e.event_images,
-             e.event_date, e.venue_name, e.venue_coordinates, e.maps_url, e.whatsapp_group_url,
+             e.event_date, e.event_end_date, e.venue_name, e.venue_coordinates, e.maps_url, e.whatsapp_group_url,
              e.gojek_url, e.grab_url, e.theme_color, e.social_media, e.created_at,
              t.domain_name, t.brand_logo, t.package_id, t.name as organizer_name,
              tb.tenant_status,
-             (e.event_date < NOW()) as is_ended,
+             (COALESCE(e.event_end_date, e.event_date) < NOW()) as is_ended,
              MIN(tt.price) as min_price,
              MAX(tt.price) as max_price,
              SUM(tt.total_quota) as total_tickets,
@@ -295,7 +295,8 @@ const getPublicEventById = async (req, res) => {
     // Check tenant operational status & event expiration
     let tenantActive = true;
     let tenantStatusMessage = null;
-    const isEventEnded = event.event_date ? new Date(event.event_date).getTime() < Date.now() : false;
+    const effectiveEnd = event.event_end_date || event.event_date;
+    const isEventEnded = effectiveEnd ? new Date(effectiveEnd).getTime() < Date.now() : false;
 
     if (isEventEnded) {
       tenantActive = false;
@@ -376,7 +377,9 @@ const getPublicTicketByQrHash = async (req, res) => {
     const [rows] = await pool.query(`
       SELECT t.*,
              tt.tier_name, tt.price as unit_price,
-             e.event_name, e.event_date, e.venue_name, e.venue_coordinates, e.description as event_description, e.event_images,
+             e.event_name, e.category, e.event_date, e.event_end_date, e.venue_name, e.venue_coordinates,
+             e.maps_url, e.whatsapp_group_url, e.gojek_url, e.grab_url,
+             e.description as event_description, e.event_images,
              tn.name as organizer_name, tn.domain_name, tn.refund_h_days, tn.refund_percent,
              ua.name as buyer_name, ua.email as buyer_email, ua.phone_number as buyer_phone,
              urr.status as refund_status, urr.refund_amount_calculated, urr.request_date as refund_request_date, urr.reason as refund_reason
